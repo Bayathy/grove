@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import GroveKit
 import SwiftUI
 
 /// クリップボード履歴のフローティングパネル。

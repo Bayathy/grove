@@ -1,6 +1,6 @@
 import AppKit
-import GroveCaptureCore
 import CryptoKit
+import GroveKit
 import Observation
 
 struct ClipEntry: Codable, Identifiable, Equatable {
@@ -63,8 +63,8 @@ final class ClipboardStore {
     var isRecording: Bool { UserDefaults.standard.bool(forKey: Self.recordingKey) }
     private var limit: Int { max(10, UserDefaults.standard.integer(forKey: Self.limitKey)) }
 
-    static let recordingKey = "clipboardRecording"
-    static let limitKey = "clipboardLimit"
+    nonisolated static let recordingKey = "clipboardRecording"
+    nonisolated static let limitKey = "clipboardLimit"
     /// パスワードマネージャー等が「記録しないで」と示すための型（nspasteboard.org の慣習）。
     nonisolated private static let ignoredTypes: Set<String> = [
         "org.nspasteboard.ConcealedType",
@@ -89,10 +89,10 @@ final class ClipboardStore {
 
     nonisolated static let directory: URL = {
         var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("dev.local.grovecapture/Clipboard", isDirectory: true)
+            .appendingPathComponent("dev.local.groveclip/Clipboard", isDirectory: true)
         #if DEBUG
         // 自己テストで本物の履歴を汚さないための差し替え
-        if let override = ProcessInfo.processInfo.environment["GROVE_CAPTURE_CLIPBOARD_DIR"] {
+        if let override = ProcessInfo.processInfo.environment["GROVE_CLIP_CLIPBOARD_DIR"] {
             url = URL(fileURLWithPath: override, isDirectory: true)
         }
         #endif

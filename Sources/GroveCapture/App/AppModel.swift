@@ -1,5 +1,6 @@
 import AppKit
 import GroveCaptureCore
+import GroveKit
 import Observation
 @preconcurrency import Vision
 
@@ -13,8 +14,6 @@ final class AppModel {
     }
 
     let store = CaptureStore()
-    let clipboard = ClipboardStore()
-    @ObservationIgnored private(set) lazy var clipboardPanel = ClipboardPanelController(store: clipboard)
     @ObservationIgnored private(set) lazy var quickAccess = QuickAccessController(store: store, app: self)
     @ObservationIgnored private let chrome = RecordingChrome()
     @ObservationIgnored private var recorder: ScreenRecorder?
@@ -33,7 +32,6 @@ final class AppModel {
         center.register(.captureFullscreen) { [weak self] in self?.captureFullscreen() }
         center.register(.captureText) { [weak self] in self?.captureText() }
         center.register(.recordArea) { [weak self] in self?.toggleRecording() }
-        center.register(.clipboard) { [weak self] in self?.clipboardPanel.toggle() }
     }
 
     // MARK: - Screenshot
@@ -327,55 +325,5 @@ final class AppModel {
     private func presentError(_ error: Error) {
         NSApp.activate()
         NSAlert(error: error).runModal()
-    }
-}
-
-/// 画面上部中央に短く出す通知（OCR の結果など）。
-@MainActor
-final class BannerPanel {
-    static let shared = BannerPanel()
-    private var panel: NSPanel?
-    private var hideTask: Task<Void, Never>?
-
-    func show(_ text: String) {
-        let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 13, weight: .semibold)
-        label.textColor = .labelColor
-        let size = label.intrinsicContentSize
-        let frameSize = CGSize(width: size.width + 40, height: 40)
-        let screen = NSScreen.main ?? NSScreen.screens[0]
-        let origin = CGPoint(x: screen.visibleFrame.midX - frameSize.width / 2, y: screen.visibleFrame.maxY - frameSize.height - 16)
-
-        let panel = self.panel ?? {
-            let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            p.level = .floating
-            p.isOpaque = false
-            p.backgroundColor = .clear
-            p.ignoresMouseEvents = true
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            return p
-        }()
-        self.panel = panel
-        let effect = NSVisualEffectView(frame: CGRect(origin: .zero, size: frameSize))
-        effect.material = .hudWindow
-        effect.state = .active
-        effect.wantsLayer = true
-        effect.layer?.cornerRadius = frameSize.height / 2
-        effect.layer?.cornerCurve = .continuous
-        label.frame = CGRect(x: 20, y: (frameSize.height - size.height) / 2, width: size.width, height: size.height)
-        effect.addSubview(label)
-        panel.contentView = effect
-        panel.setFrame(CGRect(origin: origin, size: frameSize), display: true)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { $0.duration = 0.18; panel.animator().alphaValue = 1 }
-
-        hideTask?.cancel()
-        hideTask = Task {
-            try? await Task.sleep(for: .seconds(1.8))
-            guard !Task.isCancelled else { return }
-            await NSAnimationContext.runAnimationGroup { $0.duration = 0.3; panel.animator().alphaValue = 0 }
-            if !Task.isCancelled { panel.orderOut(nil) }
-        }
     }
 }

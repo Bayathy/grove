@@ -1,0 +1,5 @@
+#!/bin/sh
+# 旧 BetterSS を終了する。動いたままだとショートカットを取り合い、Grove の初回起動で履歴を移すときに BetterSS 側の保存とぶつかる。
+. "$(dirname "$0")/quit-helper.sh"
+quit_app dev.local.betterss BetterSS
+exit 0

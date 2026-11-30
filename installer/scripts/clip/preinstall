@@ -1,0 +1,5 @@
+#!/bin/sh
+# 入れ替える前に、動いている Grove Clip を終了する。
+. "$(dirname "$0")/quit-helper.sh"
+quit_app dev.local.groveclip GroveClip
+exit 0

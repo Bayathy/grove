@@ -1,0 +1,4 @@
+#!/bin/sh
+# Grove Capture と Grove Clip の両方を入れるときだけ実行される。BetterSS の機能はすべて置き換わるので削除する。
+rm -rf "$3/Applications/BetterSS.app"
+exit 0

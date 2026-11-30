@@ -1,5 +1,6 @@
 import AppKit
 import GroveCaptureCore
+import GroveKit
 import SwiftUI
 import UniformTypeIdentifiers
 

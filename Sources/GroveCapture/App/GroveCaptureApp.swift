@@ -1,5 +1,6 @@
 import AppKit
 import GroveCaptureCore
+import GroveKit
 import SwiftUI
 
 @main
@@ -15,7 +16,7 @@ struct GroveCaptureApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            SettingsView(clipboard: delegate.app.clipboard)
+            SettingsView()
         }
     }
 }
@@ -26,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         // 設定や履歴を読む前に、旧名 BetterSS のデータを移しておく
-        LegacyMigration.runForCurrentApp()
+        LegacyMigration.runForCurrentApp(rules: .groveCapture, fallbackID: "dev.local.grovecapture")
         app = AppModel()
         super.init()
     }
@@ -35,12 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Preferences.registerDefaults()
         NSApp.setActivationPolicy(.accessory)
         app.registerHotKeys()
-        app.clipboard.start()
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
-        if let path = env["GROVE_CAPTURE_CLIPBOARD_SELFTEST"] {
-            ClipboardSelfTest.run(imagePath: path)
-        } else if let path = env["GROVE_CAPTURE_OVERLAY_SELFTEST"] {
+        if let path = env["GROVE_CAPTURE_OVERLAY_SELFTEST"] {
             OverlaySelfTest.run(imagePath: path)
         } else if let path = env["GROVE_CAPTURE_DEMO_IMAGE"] {
             openDemo(path)
@@ -115,11 +113,6 @@ private struct MenuContent: View {
 
         Divider()
 
-        Button("クリップボード履歴") { app.clipboardPanel.show() }
-            .keyboardShortcut("v", modifiers: [.option, .shift])
-
-        Divider()
-
         Button("画像を開いて編集…") { app.openImageFile() }
 
         if !app.store.items.isEmpty {
@@ -159,4 +152,14 @@ private struct MenuContent: View {
             return true
         }
     }
+}
+
+extension LegacyMigration.Rules {
+    /// 撮影まわりの設定とエディタのウィンドウ位置を引き継ぐ。クリップボードは Grove Clip が引き継ぐ。
+    static let groveCapture = Self(
+        excludedKeys: ["clipboardRecording", "clipboardLimit"],
+        renamedKeys: ["NSWindow Frame BetterSSEditor": "NSWindow Frame GroveCaptureEditor"],
+        legacyDefaultValues: ["fileNamePattern": "BetterSS {date} {time}"],
+        removesLegacyCaches: true
+    )
 }

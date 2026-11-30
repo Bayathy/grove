@@ -4,6 +4,9 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum ImageEncoding {
+    /// 縮小に使う色空間。描画側（Renderer）と同じ sRGB。
+    public static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+
     /// PNG にエンコードする。DPI を付けて、Retina 画像がプレビュー等で正しい大きさで開くようにする。
     public static func pngData(_ image: CGImage, pointScale: Double = 1) -> Data? {
         let data = NSMutableData()
@@ -25,7 +28,7 @@ public enum ImageEncoding {
         let w = max(1, Int(Double(image.width) * scale)), h = max(1, Int(Double(image.height) * scale))
         guard let ctx = CGContext(
             data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-            space: Renderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return image }
         ctx.interpolationQuality = .high
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))

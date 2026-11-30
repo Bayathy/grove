@@ -1,20 +1,15 @@
 import AppKit
-import ApplicationServices
 import GroveCaptureCore
-import ServiceManagement
+import GroveKit
 import SwiftUI
 
 struct SettingsView: View {
-    let clipboard: ClipboardStore
-
     var body: some View {
         TabView {
             GeneralSettings()
                 .tabItem { Label("一般", systemImage: "gearshape") }
             RecordingSettings()
                 .tabItem { Label("録画", systemImage: "record.circle") }
-            ClipboardSettings(store: clipboard)
-                .tabItem { Label("クリップボード", systemImage: "clipboard") }
             ShortcutSettings()
                 .tabItem { Label("ショートカット", systemImage: "keyboard") }
         }
@@ -28,7 +23,6 @@ private struct GeneralSettings: View {
     @AppStorage(PrefKey.fileNamePattern) private var pattern = FileNaming.defaultPattern
     @AppStorage(PrefKey.afterCapture) private var afterCapture = AfterCaptureAction.showOverlay.rawValue
     @AppStorage(PrefKey.playSound) private var playSound = true
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
         Form {
@@ -51,14 +45,7 @@ private struct GeneralSettings: View {
                 ForEach(AfterCaptureAction.allCases) { Text($0.label).tag($0.rawValue) }
             }
             Toggle("シャッター音", isOn: $playSound)
-            Toggle("ログイン時に起動", isOn: $launchAtLogin)
-                .onChange(of: launchAtLogin) { _, enabled in
-                    do {
-                        if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                    } catch {
-                        launchAtLogin = SMAppService.mainApp.status == .enabled
-                    }
-                }
+            LaunchAtLoginToggle()
         }
         .formStyle(.grouped)
     }
@@ -98,49 +85,6 @@ private struct RecordingSettings: View {
     }
 }
 
-private struct ClipboardSettings: View {
-    let store: ClipboardStore
-    @AppStorage(ClipboardStore.recordingKey) private var recording = true
-    @AppStorage(ClipboardStore.limitKey) private var limit = 500
-    @State private var trusted = AXIsProcessTrusted()
-    @State private var confirmClear = false
-
-    var body: some View {
-        Form {
-            Toggle("履歴を記録", isOn: $recording)
-            Picker("保存する件数", selection: $limit) {
-                ForEach([100, 300, 500, 1000], id: \.self) { Text("\($0) 件").tag($0) }
-            }
-            .onChange(of: limit) { store.trim() }
-            LabeledContent("自動貼り付け") {
-                if trusted {
-                    Label("有効", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                } else {
-                    Button("アクセシビリティを許可…") { requestAccessibility() }
-                }
-            }
-            LabeledContent("履歴") {
-                Button("ピン留め以外を消去…", role: .destructive) { confirmClear = true }
-            }
-        }
-        .formStyle(.grouped)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            trusted = AXIsProcessTrusted()
-        }
-        .confirmationDialog("ピン留め以外の履歴を消去しますか？", isPresented: $confirmClear) {
-            Button("消去", role: .destructive) {
-                store.clearUnpinned()
-            }
-        }
-    }
-
-    private func requestAccessibility() {
-        // kAXTrustedCheckOptionPrompt は可変グローバルなので、同じ値の文字列キーを使う
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        trusted = AXIsProcessTrustedWithOptions(options)
-    }
-}
-
 private struct ShortcutSettings: View {
     private let rows: [(String, HotKeyCenter.Shortcut)] = [
         ("範囲をキャプチャ", .captureArea),
@@ -148,7 +92,6 @@ private struct ShortcutSettings: View {
         ("全画面をキャプチャ", .captureFullscreen),
         ("テキストを読み取る", .captureText),
         ("録画の開始・停止", .recordArea),
-        ("クリップボード履歴", .clipboard),
     ]
 
     var body: some View {

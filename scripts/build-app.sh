@@ -1,25 +1,40 @@
 #!/usr/bin/env bash
-# SwiftPM でビルドし、build/Grove Capture.app を組み立てる。
-# 画面収録の許可はアプリのバンドル（と署名）に紐付くため、swift run ではなく .app から起動する。
+# SwiftPM でビルドし、build/<アプリ名>.app を組み立てる。
+# 使い方: ./scripts/build-app.sh [capture|clip|all] [release|debug]
+# 画面収録などの許可はアプリのバンドル（と署名）に紐付くため、swift run ではなく .app から起動する。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-CONFIG="${1:-release}"
-
-swift build -c "$CONFIG" --arch arm64
-BIN="$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)/GroveCapture"
-
-APP="build/Grove Capture.app"
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/GroveCapture"
-cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+TARGET="${1:-all}"
+CONFIG="${2:-release}"
 
 # 署名 ID は環境変数で差し替えられる。既定はアドホック署名。
-# アドホック署名はビルドごとに署名が変わるため、再ビルド後は画面収録の許可を付け直す必要がある。
-# 開発用証明書があれば GROVE_CAPTURE_SIGN_IDENTITY="Apple Development: ..." を指定すると許可が保たれる。
-IDENTITY="${GROVE_CAPTURE_SIGN_IDENTITY:--}"
-codesign --force --options runtime --sign "$IDENTITY" "$APP"
+# アドホック署名はビルドごとに署名が変わるため、再ビルド後は許可を付け直す必要がある。
+# 開発用証明書があれば GROVE_SIGN_IDENTITY="Apple Development: ..." を指定すると許可が保たれる。
+IDENTITY="${GROVE_SIGN_IDENTITY:--}"
 
-echo "built: $APP"
+swift build -c "$CONFIG" --arch arm64
+BIN_DIR="$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)"
+
+# 引数: 実行ファイル名, 表示名
+assemble() {
+    local product="$1" name="$2"
+    local app="build/$name.app"
+    rm -rf "$app"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+    cp "$BIN_DIR/$product" "$app/Contents/MacOS/$product"
+    cp "Resources/$product/Info.plist" "$app/Contents/Info.plist"
+    cp "Resources/$product/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
+    codesign --force --options runtime --sign "$IDENTITY" "$app"
+    echo "built: $app"
+}
+
+case "$TARGET" in
+    capture) assemble GroveCapture "Grove Capture" ;;
+    clip) assemble GroveClip "Grove Clip" ;;
+    all)
+        assemble GroveCapture "Grove Capture"
+        assemble GroveClip "Grove Clip"
+        ;;
+    *) echo "usage: $0 [capture|clip|all] [release|debug]" >&2; exit 64 ;;
+esac

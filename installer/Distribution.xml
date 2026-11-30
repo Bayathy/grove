@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Grove</title>
+    <options customize="always" require-scripts="true" hostArchitectures="arm64"/>
+    <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
+    <allowed-os-versions>
+        <os-version min="15.0"/>
+    </allowed-os-versions>
+    <choices-outline>
+        <line choice="quit-betterss"/>
+        <line choice="remove-betterss"/>
+        <line choice="capture"/>
+        <line choice="clip"/>
+    </choices-outline>
+    <!-- どちらかを入れるときは BetterSS を終了する。両方入れるときだけ BetterSS.app を削除する -->
+    <choice id="quit-betterss" visible="false" selected="choices.capture.selected || choices.clip.selected">
+        <pkg-ref id="dev.local.grove.quit-betterss"/>
+    </choice>
+    <choice id="remove-betterss" visible="false" selected="choices.capture.selected &amp;&amp; choices.clip.selected">
+        <pkg-ref id="dev.local.grove.remove-betterss"/>
+    </choice>
+    <choice id="capture" title="Grove Capture" description="スクリーンショット、注釈エディタ、画面録画">
+        <pkg-ref id="dev.local.grovecapture.pkg"/>
+    </choice>
+    <choice id="clip" title="Grove Clip" description="クリップボード履歴">
+        <pkg-ref id="dev.local.groveclip.pkg"/>
+    </choice>
+    <pkg-ref id="dev.local.grove.quit-betterss" version="@VERSION@">quit-betterss.pkg</pkg-ref>
+    <pkg-ref id="dev.local.grove.remove-betterss" version="@VERSION@">remove-betterss.pkg</pkg-ref>
+    <pkg-ref id="dev.local.grovecapture.pkg" version="@VERSION@">GroveCapture.pkg</pkg-ref>
+    <pkg-ref id="dev.local.groveclip.pkg" version="@VERSION@">GroveClip.pkg</pkg-ref>
+</installer-gui-script>

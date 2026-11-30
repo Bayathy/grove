@@ -1,5 +1,6 @@
 import AppKit
 import GroveCaptureCore
+import GroveKit
 import Observation
 
 struct CaptureItem: Identifiable, Equatable {

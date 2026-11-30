@@ -1,0 +1,5 @@
+#!/bin/sh
+# インストールしたユーザーのログインセッションで Grove Capture を起動する。
+. "$(dirname "$0")/quit-helper.sh"
+open_app "$3/Applications/Grove Capture.app"
+exit 0

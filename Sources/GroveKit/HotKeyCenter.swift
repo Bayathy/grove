@@ -4,14 +4,20 @@ import Carbon.HIToolbox
 /// グローバルショートカット。Carbon の RegisterEventHotKey はアクセシビリティ権限が不要で、
 /// 押下イベントだけを受け取るので、全キー監視（CGEventTap）より軽く安全。
 @MainActor
-final class HotKeyCenter {
-    struct Shortcut {
-        let keyCode: Int
-        let modifiers: NSEvent.ModifierFlags
-        let display: String
+public final class HotKeyCenter {
+    public struct Shortcut: Sendable {
+        public let keyCode: Int
+        public let modifiers: NSEvent.ModifierFlags
+        public let display: String
+
+        public init(keyCode: Int, modifiers: NSEvent.ModifierFlags, display: String) {
+            self.keyCode = keyCode
+            self.modifiers = modifiers
+            self.display = display
+        }
     }
 
-    static let shared = HotKeyCenter()
+    public static let shared = HotKeyCenter()
 
     private var handlers: [UInt32: () -> Void] = [:]
     private var refs: [EventHotKeyRef] = []
@@ -33,7 +39,7 @@ final class HotKeyCenter {
         }, 1, &spec, nil, &eventHandler)
     }
 
-    func register(_ shortcut: Shortcut, action: @escaping () -> Void) {
+    public func register(_ shortcut: Shortcut, action: @escaping () -> Void) {
         let id = nextID
         nextID += 1
         var ref: EventHotKeyRef?
@@ -55,13 +61,4 @@ final class HotKeyCenter {
         if flags.contains(.control) { result |= UInt32(controlKey) }
         return result
     }
-}
-
-extension HotKeyCenter.Shortcut {
-    static let captureText = Self(keyCode: kVK_ANSI_2, modifiers: [.option, .shift], display: "⌥⇧2")
-    static let captureFullscreen = Self(keyCode: kVK_ANSI_3, modifiers: [.option, .shift], display: "⌥⇧3")
-    static let captureArea = Self(keyCode: kVK_ANSI_4, modifiers: [.option, .shift], display: "⌥⇧4")
-    static let captureWindow = Self(keyCode: kVK_ANSI_5, modifiers: [.option, .shift], display: "⌥⇧5")
-    static let recordArea = Self(keyCode: kVK_ANSI_6, modifiers: [.option, .shift], display: "⌥⇧6")
-    static let clipboard = Self(keyCode: kVK_ANSI_V, modifiers: [.option, .shift], display: "⌥⇧V")
 }
