@@ -316,6 +316,24 @@ private func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> (UInt8, UInt8, UInt8
         #expect(try String(contentsOf: history, encoding: .utf8) == "new")
     }
 
+    @Test func retriesAfterFailure() throws {
+        let f = try Fixture()
+        defer { f.cleanUp() }
+        let support = f.migration.applicationSupport
+        try f.write("[1]", to: "\(f.legacyID)/Clipboard/history.json", in: support)
+        // 新しい置き場所にファイルがあってディレクトリを作れない状態にして、移動を失敗させる
+        try f.write("blocker", to: f.newID, in: support)
+
+        f.migration.runIfNeeded()
+        #expect(!f.defaults.bool(forKey: LegacyMigration.doneKey))
+        #expect(FileManager.default.fileExists(atPath: support.appendingPathComponent("\(f.legacyID)/Clipboard/history.json").path))
+
+        try FileManager.default.removeItem(at: support.appendingPathComponent(f.newID))
+        f.migration.runIfNeeded()
+        #expect(f.defaults.bool(forKey: LegacyMigration.doneKey))
+        #expect(FileManager.default.fileExists(atPath: support.appendingPathComponent("\(f.newID)/Clipboard/history.json").path))
+    }
+
     @Test func runsOnlyOnce() throws {
         let f = try Fixture()
         defer { f.cleanUp() }
