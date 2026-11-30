@@ -1,5 +1,5 @@
 import AppKit
-import BetterSSCore
+import GroveCaptureCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -236,7 +236,7 @@ final class EditorModel {
                     completion(nil, false, CocoaError(.fileWriteUnknown))
                     return
                 }
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent("BetterSS-\(UUID().uuidString).png")
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("GroveCapture-\(UUID().uuidString).png")
                 do {
                     try data.write(to: url)
                     completion(url, false, nil)

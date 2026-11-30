@@ -37,7 +37,7 @@ final class HotKeyCenter {
         let id = nextID
         nextID += 1
         var ref: EventHotKeyRef?
-        let hotKeyID = EventHotKeyID(signature: OSType(0x4253_5353), id: id) // 'BSSS'
+        let hotKeyID = EventHotKeyID(signature: OSType(0x4752_5643), id: id) // 'GRVC'
         let status = RegisterEventHotKey(
             UInt32(shortcut.keyCode), carbonModifiers(shortcut.modifiers), hotKeyID,
             GetApplicationEventTarget(), 0, &ref

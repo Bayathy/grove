@@ -1,8 +1,9 @@
 import AppKit
+import GroveCaptureCore
 import SwiftUI
 
 @main
-struct BetterSSApp: App {
+struct GroveCaptureApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
@@ -21,7 +22,14 @@ struct BetterSSApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let app = AppModel()
+    let app: AppModel
+
+    override init() {
+        // 設定や履歴を読む前に、旧名 BetterSS のデータを移しておく
+        LegacyMigration.runForCurrentApp()
+        app = AppModel()
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Preferences.registerDefaults()
@@ -30,11 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.clipboard.start()
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
-        if let path = env["BETTERSS_CLIPBOARD_SELFTEST"] {
+        if let path = env["GROVE_CAPTURE_CLIPBOARD_SELFTEST"] {
             ClipboardSelfTest.run(imagePath: path)
-        } else if let path = env["BETTERSS_OVERLAY_SELFTEST"] {
+        } else if let path = env["GROVE_CAPTURE_OVERLAY_SELFTEST"] {
             OverlaySelfTest.run(imagePath: path)
-        } else if let path = env["BETTERSS_DEMO_IMAGE"] {
+        } else if let path = env["GROVE_CAPTURE_DEMO_IMAGE"] {
             openDemo(path)
         }
         #endif
@@ -49,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             if let item = await app.store.addImage(image, pointScale: 2) {
                 app.quickAccess.show(item)
-                if ProcessInfo.processInfo.environment["BETTERSS_DEMO_EDITOR"] != nil {
+                if ProcessInfo.processInfo.environment["GROVE_CAPTURE_DEMO_EDITOR"] != nil {
                     app.openEditor(for: item.id)
                 }
             }
@@ -137,7 +145,7 @@ private struct MenuContent: View {
             openSettings()
         }
         .keyboardShortcut(",")
-        Button("BetterSS を終了") { NSApp.terminate(nil) }
+        Button("Grove Capture を終了") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 

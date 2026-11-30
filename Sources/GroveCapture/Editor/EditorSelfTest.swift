@@ -1,6 +1,6 @@
 #if DEBUG
 import AppKit
-import BetterSSCore
+import GroveCaptureCore
 
 /// 開発用: エディタのキャンバスにアプリ内部から操作を流し、書き出し結果をファイルに残す。
 /// OS へ入力を合成しないので、他のアプリに操作が漏れない。
@@ -103,7 +103,7 @@ enum OverlaySelfTest {
 @MainActor
 enum ClipboardSelfTest {
     static func run(imagePath: String) {
-        let pb = NSPasteboard(name: NSPasteboard.Name("dev.local.betterss.selftest"))
+        let pb = NSPasteboard(name: NSPasteboard.Name("dev.local.grovecapture.selftest"))
         let store = ClipboardStore(pasteboard: pb)
         let panel = ClipboardPanelController(store: store)
         store.start()

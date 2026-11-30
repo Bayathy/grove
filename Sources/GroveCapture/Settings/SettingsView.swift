@@ -1,6 +1,6 @@
 import AppKit
 import ApplicationServices
-import BetterSSCore
+import GroveCaptureCore
 import ServiceManagement
 import SwiftUI
 

@@ -1,5 +1,5 @@
 import AppKit
-import BetterSSCore
+import GroveCaptureCore
 import CryptoKit
 import Observation
 
@@ -89,10 +89,10 @@ final class ClipboardStore {
 
     nonisolated static let directory: URL = {
         var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("dev.local.betterss/Clipboard", isDirectory: true)
+            .appendingPathComponent("dev.local.grovecapture/Clipboard", isDirectory: true)
         #if DEBUG
         // 自己テストで本物の履歴を汚さないための差し替え
-        if let override = ProcessInfo.processInfo.environment["BETTERSS_CLIPBOARD_DIR"] {
+        if let override = ProcessInfo.processInfo.environment["GROVE_CAPTURE_CLIPBOARD_DIR"] {
             url = URL(fileURLWithPath: override, isDirectory: true)
         }
         #endif

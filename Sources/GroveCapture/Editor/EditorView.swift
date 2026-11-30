@@ -1,5 +1,5 @@
 import AppKit
-import BetterSSCore
+import GroveCaptureCore
 import SwiftUI
 
 struct EditorView: View {

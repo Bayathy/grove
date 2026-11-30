@@ -1,5 +1,5 @@
 import AppKit
-import BetterSSCore
+import GroveCaptureCore
 import Observation
 
 struct CaptureItem: Identifiable, Equatable {
@@ -35,7 +35,7 @@ final class CaptureStore {
 
     nonisolated static let cacheDirectory: URL = {
         let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("dev.local.betterss/Captures", isDirectory: true)
+            .appendingPathComponent("dev.local.grovecapture/Captures", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }()

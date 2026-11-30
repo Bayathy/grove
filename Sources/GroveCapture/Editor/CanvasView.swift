@@ -1,5 +1,5 @@
 import AppKit
-import BetterSSCore
+import GroveCaptureCore
 import SwiftUI
 
 /// 編集キャンバス。背景・影・画像の「土台」はキャッシュし、注釈だけを毎回描く。

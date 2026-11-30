@@ -1,5 +1,5 @@
 import AppKit
-import BetterSSCore
+import GroveCaptureCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -22,8 +22,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.minSize = CGSize(width: 860, height: 540)
         window.isReleasedWhenClosed = false
-        window.title = "BetterSS"
-        window.setFrameAutosaveName("BetterSSEditor")
+        window.title = "Grove Capture"
+        window.setFrameAutosaveName("GroveCaptureEditor")
         super.init(window: window)
         window.delegate = self
 

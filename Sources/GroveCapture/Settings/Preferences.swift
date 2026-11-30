@@ -1,4 +1,4 @@
-import BetterSSCore
+import GroveCaptureCore
 import Foundation
 
 /// UserDefaults のキーと既定値。SwiftUI からは @AppStorage で同じキーを使う。

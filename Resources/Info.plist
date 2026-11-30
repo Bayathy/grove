@@ -5,15 +5,17 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ja</string>
 	<key>CFBundleExecutable</key>
-	<string>BetterSS</string>
+	<string>GroveCapture</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.local.betterss</string>
+	<string>dev.local.grovecapture</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>BetterSS</string>
+	<string>Grove Capture</string>
 	<key>CFBundleDisplayName</key>
-	<string>BetterSS</string>
+	<string>Grove Capture</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

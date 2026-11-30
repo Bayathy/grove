@@ -2,21 +2,21 @@
 import PackageDescription
 
 let package = Package(
-    name: "BetterSS",
+    name: "GroveCapture",
     platforms: [.macOS(.v15)],
     products: [
-        .executable(name: "BetterSS", targets: ["BetterSS"]),
+        .executable(name: "GroveCapture", targets: ["GroveCapture"]),
     ],
     targets: [
         // UI に依存しない描画・幾何・命名ロジック。テスト対象。
-        .target(name: "BetterSSCore"),
+        .target(name: "GroveCaptureCore"),
         .executableTarget(
-            name: "BetterSS",
-            dependencies: ["BetterSSCore"]
+            name: "GroveCapture",
+            dependencies: ["GroveCaptureCore"]
         ),
         .testTarget(
-            name: "BetterSSCoreTests",
-            dependencies: ["BetterSSCore"]
+            name: "GroveCaptureCoreTests",
+            dependencies: ["GroveCaptureCore"]
         ),
     ]
 )

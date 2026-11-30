@@ -2,7 +2,7 @@ import Foundation
 
 /// 保存ファイル名の生成。`{date}` `{time}` `{type}` を置換する。
 public enum FileNaming {
-    public static let defaultPattern = "BetterSS {date} {time}"
+    public static let defaultPattern = "Grove Capture {date} {time}"
 
     public static func name(
         pattern: String, date: Date, kind: String, ext: String,
@@ -22,7 +22,7 @@ public enum FileNaming {
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: ".")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\(sanitized.isEmpty ? "BetterSS" : sanitized).\(ext)"
+        return "\(sanitized.isEmpty ? "Grove Capture" : sanitized).\(ext)"
     }
 
     /// 同名ファイルがあれば ` 2` ` 3` … を付けて衝突を避ける。

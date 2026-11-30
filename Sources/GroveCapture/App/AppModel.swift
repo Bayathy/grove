@@ -1,5 +1,5 @@
 import AppKit
-import BetterSSCore
+import GroveCaptureCore
 import Observation
 @preconcurrency import Vision
 
@@ -304,7 +304,7 @@ final class AppModel {
         editors.append(controller)
         controller.present()
         #if DEBUG
-        if let path = ProcessInfo.processInfo.environment["BETTERSS_SELFTEST_OUT"] {
+        if let path = ProcessInfo.processInfo.environment["GROVE_CAPTURE_SELFTEST_OUT"] {
             Task { await EditorSelfTest.run(on: controller, exportTo: path) }
         }
         #endif

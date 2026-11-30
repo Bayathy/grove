@@ -1,4 +1,4 @@
-# BetterSS
+# Grove Capture
 
 macOS 向けのスクリーンショット・画面録画ツール。メニューバーに常駐し、撮る・整える・渡すまでを数手で終わらせる。
 
@@ -43,20 +43,33 @@ Xcode 16 以降（Swift 6）と macOS 15 以降が必要。
 ```
 
 ```bash
-open build/BetterSS.app
+open "build/Grove Capture.app"
 ```
 
 `swift test` で描画・レイアウト・ファイル名生成のユニットテストを実行する。
 
 ## 画面収録の許可
 
-初回のキャプチャ時に許可を求めるダイアログが出る。システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音 で BetterSS をオンにし、アプリを再起動する。
+初回のキャプチャ時に許可を求めるダイアログが出る。システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音 で Grove Capture をオンにし、アプリを再起動する。
 
 既定ではアドホック署名でビルドするため、再ビルドすると署名が変わり、許可を付け直す必要がある。開発用の証明書があれば、署名 ID を指定すると許可が保たれる。
 
 ```bash
-BETTERSS_SIGN_IDENTITY="Apple Development: Your Name (XXXXXXXXXX)" ./scripts/build-app.sh
+GROVE_CAPTURE_SIGN_IDENTITY="Apple Development: Your Name (XXXXXXXXXX)" ./scripts/build-app.sh
 ```
+
+## BetterSS からの移行
+
+旧名 BetterSS の設定とクリップボード履歴は、Grove Capture の初回起動時に自動で移る。撮影キャッシュは引き継がずに消す。ファイル名パターンが旧既定値の「BetterSS {date} {time}」のままなら、新しい既定値に切り替わる。
+
+初めて起動する前に BetterSS を終了しておく。動いたままだとショートカットを取り合い、移行中に BetterSS 側の履歴とキャッシュが消える。
+
+移行は一度だけ行う。Grove Capture 側にすでにクリップボード履歴があれば、旧履歴は移さずに `~/Library/Application Support/dev.local.betterss/Clipboard` に残す。
+
+次の二つは移らないので手で直す。
+
+- 画面収録の許可: Grove Capture をオンにし直し、BetterSS の項目は削除する
+- ログイン時に起動: 設定でオンにし直し、BetterSS.app を削除する
 
 ## 設計
 
@@ -64,7 +77,7 @@ BETTERSS_SIGN_IDENTITY="Apple Development: Your Name (XXXXXXXXXX)" ./scripts/bui
 | --- | --- | --- |
 | 静止画の取得 | ScreenCaptureKit `SCScreenshotManager` | 全ディスプレイを並列に撮る。範囲選択の前に撮るので、オーバーレイが写り込まず、ルーペに実ピクセルを出せる |
 | 範囲選択 | CALayer 合成 | 暗幕・枠・ルーペを GPU 合成し、マウス移動ごとの CPU 再描画をなくす。ルーペはゼロコピーの `CGImage.cropping` と nearest 拡大 |
-| 描画 | Core Graphics の純粋関数（`BetterSSCore`） | プレビューと書き出しで同じコードを通し、見た目を一致させる。プレビューは縮小済みの画像を使い、背景と影の土台をキャッシュして、注釈だけを毎回描く |
+| 描画 | Core Graphics の純粋関数（`GroveCaptureCore`） | プレビューと書き出しで同じコードを通し、見た目を一致させる。プレビューは縮小済みの画像を使い、背景と影の土台をキャッシュして、注釈だけを毎回描く |
 | 録画 | `SCStream` と `SCRecordingOutput` | エンコードとファイル書き出しまで OS 側で完結し、フレームのコピーが発生しない |
 | GIF | AVAssetImageGenerator と ImageIO | バックグラウンドで変換し、幅 960px・15fps に抑える |
 | ショートカット | Carbon `RegisterEventHotKey` | アクセシビリティ権限が不要で、全キー監視より軽い |

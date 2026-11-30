@@ -11,7 +11,7 @@ enum Permissions {
         NSApp.activate()
         let alert = NSAlert()
         alert.messageText = "画面収録の許可が必要です"
-        alert.informativeText = "システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音 で BetterSS を許可し、アプリを再起動してください。"
+        alert.informativeText = "システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音 で Grove Capture を許可し、アプリを再起動してください。"
         alert.addButton(withTitle: "システム設定を開く")
         alert.addButton(withTitle: "キャンセル")
         if alert.runModal() == .alertFirstButtonReturn,
