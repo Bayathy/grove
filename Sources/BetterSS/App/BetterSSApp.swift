@@ -1,0 +1,154 @@
+import AppKit
+import SwiftUI
+
+@main
+struct BetterSSApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuContent(app: delegate.app)
+        } label: {
+            MenuBarLabel(state: delegate.app.recordingState)
+        }
+        .menuBarExtraStyle(.menu)
+
+        Settings {
+            SettingsView(clipboard: delegate.app.clipboard)
+        }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let app = AppModel()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Preferences.registerDefaults()
+        NSApp.setActivationPolicy(.accessory)
+        app.registerHotKeys()
+        app.clipboard.start()
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        if let path = env["BETTERSS_CLIPBOARD_SELFTEST"] {
+            ClipboardSelfTest.run(imagePath: path)
+        } else if let path = env["BETTERSS_OVERLAY_SELFTEST"] {
+            OverlaySelfTest.run(imagePath: path)
+        } else if let path = env["BETTERSS_DEMO_IMAGE"] {
+            openDemo(path)
+        }
+        #endif
+    }
+
+    #if DEBUG
+    /// 権限なしで編集画面を確かめるための入口（開発用）。
+    private func openDemo(_ path: String) {
+        let url = URL(fileURLWithPath: path)
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return }
+        Task {
+            if let item = await app.store.addImage(image, pointScale: 2) {
+                app.quickAccess.show(item)
+                if ProcessInfo.processInfo.environment["BETTERSS_DEMO_EDITOR"] != nil {
+                    app.openEditor(for: item.id)
+                }
+            }
+        }
+    }
+    #endif
+}
+
+private struct MenuBarLabel: View {
+    let state: AppModel.RecordingState
+
+    var body: some View {
+        switch state {
+        case .recording(let since):
+            // Text(timerInterval:) はシステムが更新するので、自前のタイマーを回さない
+            HStack(spacing: 4) {
+                Image(systemName: "stop.circle.fill")
+                Text(timerInterval: since...Date.distantFuture, countsDown: false)
+                    .monospacedDigit()
+            }
+        case .finishing, .preparing:
+            Image(systemName: "record.circle")
+        case .idle:
+            Image(systemName: "camera.viewfinder")
+        }
+    }
+}
+
+private struct MenuContent: View {
+    let app: AppModel
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        if case .recording = app.recordingState {
+            Button("録画を停止") { app.stopRecording() }
+                .keyboardShortcut("6", modifiers: [.option, .shift])
+            Divider()
+        }
+
+        Button("範囲をキャプチャ") { app.captureArea() }
+            .keyboardShortcut("4", modifiers: [.option, .shift])
+        Button("ウィンドウをキャプチャ") { app.captureWindow() }
+            .keyboardShortcut("5", modifiers: [.option, .shift])
+        Button("全画面をキャプチャ") { app.captureFullscreen() }
+            .keyboardShortcut("3", modifiers: [.option, .shift])
+        Button("テキストを読み取る") { app.captureText() }
+            .keyboardShortcut("2", modifiers: [.option, .shift])
+
+        Divider()
+
+        if app.recordingState == .idle {
+            Button("画面を録画") { app.toggleRecording() }
+                .keyboardShortcut("6", modifiers: [.option, .shift])
+        }
+
+        Divider()
+
+        Button("クリップボード履歴") { app.clipboardPanel.show() }
+            .keyboardShortcut("v", modifiers: [.option, .shift])
+
+        Divider()
+
+        Button("画像を開いて編集…") { app.openImageFile() }
+
+        if !app.store.items.isEmpty {
+            Menu("最近のキャプチャ") {
+                ForEach(app.store.items) { item in
+                    Button {
+                        if item.kind == .image { app.openEditor(for: item.id) } else { NSWorkspace.shared.open(item.fileURL) }
+                    } label: {
+                        Label {
+                            Text(item.date, format: .dateTime.hour().minute().second())
+                        } icon: {
+                            Image(nsImage: menuThumbnail(item.thumbnail))
+                        }
+                    }
+                }
+            }
+        }
+
+        Divider()
+
+        Button("設定…") {
+            NSApp.activate()
+            openSettings()
+        }
+        .keyboardShortcut(",")
+        Button("BetterSS を終了") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+
+    private func menuThumbnail(_ image: NSImage) -> NSImage {
+        let target = NSSize(width: 32, height: 20)
+        return NSImage(size: target, flipped: false) { rect in
+            let size = image.size
+            let scale = min(rect.width / size.width, rect.height / size.height)
+            let w = size.width * scale, h = size.height * scale
+            image.draw(in: CGRect(x: (rect.width - w) / 2, y: (rect.height - h) / 2, width: w, height: h))
+            return true
+        }
+    }
+}
