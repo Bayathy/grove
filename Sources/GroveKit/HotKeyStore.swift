@@ -24,11 +24,7 @@ public struct HotKeyStore: @unchecked Sendable {
     }
 
     public static func storageKey(for action: HotKeyAction, in tool: GroveTool) -> String {
-        storageKey(actionID: action.id, bundleID: tool.bundleID)
-    }
-
-    public static func storageKey(actionID: String, bundleID: String) -> String {
-        "hotKey.\(bundleID).\(actionID)"
+        "hotKey.\(tool.bundleID).\(action.id)"
     }
 
     static func legacyStorageKey(for action: HotKeyAction) -> String {

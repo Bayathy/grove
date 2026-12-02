@@ -8,6 +8,13 @@ import os
 @_silgen_name("_AXUIElementGetWindow")
 func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: UnsafeMutablePointer<CGWindowID>) -> AXError
 
+/// AX ウィンドウ要素の CGWindowID。取れない（0 を含む）ときは nil。
+func axWindowID(of element: AXUIElement) -> CGWindowID? {
+    var wid: CGWindowID = 0
+    guard _AXUIElementGetWindow(element, &wid) == .success, wid != 0 else { return nil }
+    return wid
+}
+
 /// アクセシビリティと画面収録の許可状態を確認し、該当するシステム設定画面を開く。
 enum SwitchPermission: String, Identifiable, Sendable {
     case accessibility
@@ -55,8 +62,8 @@ enum SwitchPermission: String, Identifiable, Sendable {
 
     static func statusDictionary() -> [String: Bool] {
         [
-            "accessibility": hasAccessibility(),
-            "screenRecording": hasScreenRecording(),
+            accessibility.rawValue: hasAccessibility(),
+            screenRecording.rawValue: hasScreenRecording(),
         ]
     }
 
@@ -274,8 +281,7 @@ enum WindowEnumerator {
         results.reserveCapacity(axWindows.count)
 
         for winElement in axWindows {
-            var wid: CGWindowID = 0
-            guard _AXUIElementGetWindow(winElement, &wid) == .success, wid != 0 else { continue }
+            guard let wid = axWindowID(of: winElement) else { continue }
 
             // 1 ウィンドウあたり 1 回の IPC で題名・最小化・ロールをまとめて取る
             var valuesRef: CFArray?
@@ -316,8 +322,7 @@ enum WindowFocuser {
     @MainActor
     static func focus(windowID: CGWindowID, pid: pid_t) {
         let app = NSRunningApplication(processIdentifier: pid)
-        let appElement = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(appElement, actionTimeoutSeconds)
+        let appElement = makeAppElement(pid: pid)
 
         if app?.isHidden == true {
             app?.unhide()
@@ -344,9 +349,7 @@ enum WindowFocuser {
     @MainActor
     @discardableResult
     static func close(windowID: CGWindowID, pid: pid_t) -> Bool {
-        let appElement = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(appElement, actionTimeoutSeconds)
-        guard let windowElement = findWindowElement(appElement: appElement, windowID: windowID) else {
+        guard let windowElement = findWindowElement(appElement: makeAppElement(pid: pid), windowID: windowID) else {
             return false
         }
         var closeButtonRef: CFTypeRef?
@@ -363,9 +366,7 @@ enum WindowFocuser {
     @MainActor
     @discardableResult
     static func minimize(windowID: CGWindowID, pid: pid_t) -> Bool {
-        let appElement = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(appElement, actionTimeoutSeconds)
-        guard let windowElement = findWindowElement(appElement: appElement, windowID: windowID) else {
+        guard let windowElement = findWindowElement(appElement: makeAppElement(pid: pid), windowID: windowID) else {
             return false
         }
         return AXUIElementSetAttributeValue(windowElement, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success
@@ -386,14 +387,18 @@ enum WindowFocuser {
             var ref: CFTypeRef?
             if AXUIElementCopyAttributeValue(appElement, attribute as CFString, &ref) == .success,
                let value = ref,
-               CFGetTypeID(value) == AXUIElementGetTypeID() {
-                var wid: CGWindowID = 0
-                if _AXUIElementGetWindow(value as! AXUIElement, &wid) == .success, wid != 0 {
-                    return wid
-                }
+               CFGetTypeID(value) == AXUIElementGetTypeID(),
+               let wid = axWindowID(of: value as! AXUIElement) {
+                return wid
             }
         }
         return nil
+    }
+
+    private static func makeAppElement(pid: pid_t) -> AXUIElement {
+        let appElement = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElement, actionTimeoutSeconds)
+        return appElement
     }
 
     private static func findWindowElement(appElement: AXUIElement, windowID: CGWindowID) -> AXUIElement? {
@@ -402,13 +407,7 @@ enum WindowFocuser {
               let axWindows = rawWindows as? [AXUIElement] else {
             return nil
         }
-        for element in axWindows {
-            var wid: CGWindowID = 0
-            if _AXUIElementGetWindow(element, &wid) == .success, wid == windowID {
-                return element
-            }
-        }
-        return nil
+        return axWindows.first { axWindowID(of: $0) == windowID }
     }
 
     private static func isMinimized(_ element: AXUIElement) -> Bool {

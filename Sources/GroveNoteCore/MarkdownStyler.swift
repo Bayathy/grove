@@ -36,6 +36,8 @@ public enum MarkdownStyler {
     private struct Line {
         let start: Int
         let end: Int // 改行を含まない終端（UTF-16）
+
+        var range: NSRange { NSRange(location: start, length: end - start) }
     }
 
     private enum ASCII {
@@ -78,46 +80,34 @@ public enum MarkdownStyler {
                let closingIndex = findClosingFence(units, lines: lines, from: lineIndex + 1, minLength: fenceLen) {
                 let closingLine = lines[closingIndex]
                 let blockRange = NSRange(location: line.start, length: closingLine.end - line.start)
-                let openRange = NSRange(location: line.start, length: line.end - line.start)
-                let closeRange = NSRange(location: closingLine.start, length: closingLine.end - closingLine.start)
-                runs.append(MarkdownStyleRun(range: blockRange, syntaxRanges: [openRange, closeRange], kind: .codeBlock))
+                runs.append(MarkdownStyleRun(range: blockRange, syntaxRanges: [line.range, closingLine.range], kind: .codeBlock))
                 lineIndex = closingIndex + 1
                 continue
             }
 
-            // 2. 見出し（# 〜 ###### + 空白）
+            // 2〜5. 行頭の記号（見出し・引用・リスト）を判定し、残りをインライン装飾する
+            let inlineStart: Int
             if let heading = parseHeading(units, line: line) {
-                let lineRange = NSRange(location: line.start, length: line.end - line.start)
+                // 見出し（# 〜 ###### + 空白）
                 let syntaxRange = NSRange(location: line.start, length: heading.contentStart - line.start)
-                runs.append(MarkdownStyleRun(range: lineRange, syntaxRanges: [syntaxRange], kind: .heading(level: heading.level)))
-                scanInline(units, start: heading.contentStart, end: line.end, allowBold: true, allowItalic: true, into: &runs)
-                lineIndex += 1
-                continue
-            }
-
-            // 3. 引用（>）
-            if let quoteContentStart = parseQuote(units, line: line) {
-                let lineRange = NSRange(location: line.start, length: line.end - line.start)
+                runs.append(MarkdownStyleRun(range: line.range, syntaxRanges: [syntaxRange], kind: .heading(level: heading.level)))
+                inlineStart = heading.contentStart
+            } else if let quoteContentStart = parseQuote(units, line: line) {
+                // 引用（>）
                 let syntaxRange = NSRange(location: line.start, length: quoteContentStart - line.start)
-                runs.append(MarkdownStyleRun(range: lineRange, syntaxRanges: [syntaxRange], kind: .quote))
-                scanInline(units, start: quoteContentStart, end: line.end, allowBold: true, allowItalic: true, into: &runs)
-                lineIndex += 1
-                continue
-            }
-
-            // 4. リスト・チェックボックス
-            if let list = parseList(units, line: line) {
+                runs.append(MarkdownStyleRun(range: line.range, syntaxRanges: [syntaxRange], kind: .quote))
+                inlineStart = quoteContentStart
+            } else if let list = parseList(units, line: line) {
+                // リスト・チェックボックス
                 runs.append(MarkdownStyleRun(range: list.markerRange, syntaxRanges: [list.markerRange], kind: .listMarker))
                 if let checkbox = list.checkbox {
-                    runs.append(MarkdownStyleRun(range: checkbox.range, syntaxRanges: [], kind: .checkbox(checked: checkbox.checked)))
+                    runs.append(MarkdownStyleRun(range: checkbox.range, kind: .checkbox(checked: checkbox.checked)))
                 }
-                scanInline(units, start: list.contentStart, end: line.end, allowBold: true, allowItalic: true, into: &runs)
-                lineIndex += 1
-                continue
+                inlineStart = list.contentStart
+            } else {
+                inlineStart = line.start
             }
-
-            // 5. 通常行のインライン装飾
-            scanInline(units, start: line.start, end: line.end, allowBold: true, allowItalic: true, into: &runs)
+            scanInline(units, start: inlineStart, end: line.end, allowBold: true, allowItalic: true, into: &runs)
             lineIndex += 1
         }
 
@@ -168,6 +158,14 @@ public enum MarkdownStyler {
         return lines
     }
 
+    private static func skipInlineSpaces(_ units: [UInt16], from start: Int, end: Int) -> Int {
+        var i = start
+        while i < end && isInlineSpace(units[i]) {
+            i += 1
+        }
+        return i
+    }
+
     private static func skipLeadingSpaces(_ units: [UInt16], from start: Int, end: Int, maxCount: Int) -> Int {
         var i = start
         let limit = min(end, start + maxCount)
@@ -194,7 +192,6 @@ public enum MarkdownStyler {
     }
 
     private static func findClosingFence(_ units: [UInt16], lines: [Line], from startIndex: Int, minLength: Int) -> Int? {
-        guard startIndex < lines.count else { return nil }
         for idx in startIndex ..< lines.count {
             let line = lines[idx]
             var i = skipLeadingSpaces(units, from: line.start, end: line.end, maxCount: 3)
@@ -203,10 +200,7 @@ public enum MarkdownStyler {
                 i += 1
             }
             guard i - tickStart >= minLength else { continue }
-            while i < line.end && (units[i] == ASCII.space || units[i] == ASCII.tab) {
-                i += 1
-            }
-            if i == line.end {
+            if skipInlineSpaces(units, from: i, end: line.end) == line.end {
                 return idx
             }
         }
@@ -222,18 +216,15 @@ public enum MarkdownStyler {
         let level = i - hashStart
         guard level >= 1 && level <= 6 else { return nil }
         // `#tag` のようなハッシュタグを見出しと誤認しないよう、後ろに空白を必須とする
-        guard i < line.end && (units[i] == ASCII.space || units[i] == ASCII.tab) else { return nil }
-        while i < line.end && (units[i] == ASCII.space || units[i] == ASCII.tab) {
-            i += 1
-        }
-        return (level, i)
+        guard i < line.end && isInlineSpace(units[i]) else { return nil }
+        return (level, skipInlineSpaces(units, from: i, end: line.end))
     }
 
     private static func parseQuote(_ units: [UInt16], line: Line) -> Int? {
         var i = skipLeadingSpaces(units, from: line.start, end: line.end, maxCount: 3)
         guard i < line.end && units[i] == ASCII.greater else { return nil }
         i += 1
-        if i < line.end && (units[i] == ASCII.space || units[i] == ASCII.tab) {
+        if i < line.end && isInlineSpace(units[i]) {
             i += 1
         }
         return i
@@ -246,16 +237,13 @@ public enum MarkdownStyler {
     }
 
     private static func parseList(_ units: [UInt16], line: Line) -> ParsedList? {
-        var i = line.start
-        while i < line.end && (units[i] == ASCII.space || units[i] == ASCII.tab) {
-            i += 1
-        }
+        var i = skipInlineSpaces(units, from: line.start, end: line.end)
         guard i < line.end else { return nil }
 
         // 箇条書き（- / * / +）
         if units[i] == ASCII.hyphen || units[i] == ASCII.asterisk || units[i] == ASCII.plus {
             let afterBullet = i + 1
-            guard afterBullet < line.end && (units[afterBullet] == ASCII.space || units[afterBullet] == ASCII.tab) else {
+            guard afterBullet < line.end && isInlineSpace(units[afterBullet]) else {
                 return nil
             }
             let markerRange = NSRange(location: i, length: 1)
@@ -268,7 +256,7 @@ public enum MarkdownStyler {
                 let inner = units[afterSpace + 1]
                 let isValidState = inner == ASCII.space || inner == ASCII.lowerX || inner == ASCII.upperX
                 let afterClose = afterSpace + 3
-                let validFollowing = afterClose == line.end || units[afterClose] == ASCII.space || units[afterClose] == ASCII.tab
+                let validFollowing = afterClose == line.end || isInlineSpace(units[afterClose])
                 if isValidState && validFollowing {
                     let checked = inner == ASCII.lowerX || inner == ASCII.upperX
                     let boxRange = NSRange(location: afterSpace, length: 3)
@@ -284,7 +272,7 @@ public enum MarkdownStyler {
         while i < line.end && isASCIIDigit(units[i]) {
             i += 1
         }
-        if i > digitStart && i + 1 < line.end && units[i] == ASCII.period && (units[i + 1] == ASCII.space || units[i + 1] == ASCII.tab) {
+        if i > digitStart && i + 1 < line.end && units[i] == ASCII.period && isInlineSpace(units[i + 1]) {
             let markerRange = NSRange(location: digitStart, length: (i + 1) - digitStart)
             return ParsedList(markerRange: markerRange, checkbox: nil, contentStart: i + 2)
         }
@@ -321,16 +309,8 @@ public enum MarkdownStyler {
                 let tickCount = tickEnd - i
                 if let closeStart = findClosingBackticks(units, from: tickEnd, end: end, count: tickCount),
                    closeStart > tickEnd {
-                    let closeEnd = closeStart + tickCount
-                    runs.append(MarkdownStyleRun(
-                        range: NSRange(location: i, length: closeEnd - i),
-                        syntaxRanges: [
-                            NSRange(location: i, length: tickCount),
-                            NSRange(location: closeStart, length: tickCount),
-                        ],
-                        kind: .inlineCode
-                    ))
-                    i = closeEnd
+                    runs.append(delimitedRun(openStart: i, closeStart: closeStart, delimiterLength: tickCount, kind: .inlineCode))
+                    i = closeStart + tickCount
                     continue
                 }
                 i = tickEnd
@@ -350,7 +330,7 @@ public enum MarkdownStyler {
 
             // 素の URL（http:// または https://）。未終端の `[label](https://...` はリンク扱いしない
             if u == 0x68, let urlRange = matchBareURL(units, from: i, segmentStart: start, end: end) { // 'h'
-                runs.append(MarkdownStyleRun(range: urlRange, syntaxRanges: [], kind: .link))
+                runs.append(MarkdownStyleRun(range: urlRange, kind: .link))
                 i = NSMaxRange(urlRange)
                 continue
             }
@@ -361,117 +341,64 @@ public enum MarkdownStyler {
                 let innerStart = i + 3
                 if innerStart < end && !isInlineSpace(units[innerStart]) && units[innerStart] != ASCII.asterisk,
                    let closeStart = findClosingTripleAsterisk(units, from: innerStart, end: end) {
-                    let closeEnd = closeStart + 3
-                    runs.append(MarkdownStyleRun(
-                        range: NSRange(location: i, length: closeEnd - i),
-                        syntaxRanges: [
-                            NSRange(location: i, length: 2),
-                            NSRange(location: closeStart + 1, length: 2),
-                        ],
-                        kind: .bold
-                    ))
-                    runs.append(MarkdownStyleRun(
-                        range: NSRange(location: i + 2, length: (closeStart + 1) - (i + 2)),
-                        syntaxRanges: [
-                            NSRange(location: i + 2, length: 1),
-                            NSRange(location: closeStart, length: 1),
-                        ],
-                        kind: .italic
-                    ))
+                    // 外側の ** を太字、内側の * を斜体として扱う
+                    runs.append(delimitedRun(openStart: i, closeStart: closeStart + 1, delimiterLength: 2, kind: .bold))
+                    runs.append(delimitedRun(openStart: i + 2, closeStart: closeStart, delimiterLength: 1, kind: .italic))
                     scanInline(units, start: innerStart, end: closeStart, allowBold: false, allowItalic: false, into: &runs)
-                    i = closeEnd
+                    i = closeStart + 3
                     continue
                 }
             }
 
-            // 太字（**...**）
-            if allowBold && u == ASCII.asterisk && i + 1 < end && units[i + 1] == ASCII.asterisk {
+            guard u == ASCII.asterisk || u == ASCII.underscore else {
+                i += 1
+                continue
+            }
+            let isDouble = i + 1 < end && units[i + 1] == u
+            // `_` は単語の途中（snake_case / snake__case）では装飾しない
+            let isUnderscore = u == ASCII.underscore
+            let leftOK = !isUnderscore || i == start || !isASCIIWordChar(units[i - 1])
+
+            // 太字（**...** / __...__）
+            if allowBold && isDouble {
                 let innerStart = i + 2
-                if innerStart < end && !isInlineSpace(units[innerStart]) && units[innerStart] != ASCII.asterisk,
-                   let closeStart = findClosingDoubleDelimiter(units, from: innerStart, end: end, delimiter: ASCII.asterisk, requireWordBoundary: false) {
-                    let closeEnd = closeStart + 2
-                    runs.append(MarkdownStyleRun(
-                        range: NSRange(location: i, length: closeEnd - i),
-                        syntaxRanges: [
-                            NSRange(location: i, length: 2),
-                            NSRange(location: closeStart, length: 2),
-                        ],
-                        kind: .bold
-                    ))
+                if leftOK && innerStart < end && !isInlineSpace(units[innerStart]) && units[innerStart] != u,
+                   let closeStart = findClosingDoubleDelimiter(units, from: innerStart, end: end, delimiter: u, requireWordBoundary: isUnderscore) {
+                    runs.append(delimitedRun(openStart: i, closeStart: closeStart, delimiterLength: 2, kind: .bold))
                     scanInline(units, start: innerStart, end: closeStart, allowBold: false, allowItalic: allowItalic, into: &runs)
-                    i = closeEnd
+                    i = closeStart + 2
                     continue
                 }
                 i += 2
                 continue
             }
 
-            // 太字（__...__、単語途中の snake__case は除外）
-            if allowBold && u == ASCII.underscore && i + 1 < end && units[i + 1] == ASCII.underscore {
-                let leftOK = i == start || !isASCIIWordChar(units[i - 1])
-                let innerStart = i + 2
-                if leftOK && innerStart < end && !isInlineSpace(units[innerStart]) && units[innerStart] != ASCII.underscore,
-                   let closeStart = findClosingDoubleDelimiter(units, from: innerStart, end: end, delimiter: ASCII.underscore, requireWordBoundary: true) {
-                    let closeEnd = closeStart + 2
-                    runs.append(MarkdownStyleRun(
-                        range: NSRange(location: i, length: closeEnd - i),
-                        syntaxRanges: [
-                            NSRange(location: i, length: 2),
-                            NSRange(location: closeStart, length: 2),
-                        ],
-                        kind: .bold
-                    ))
-                    scanInline(units, start: innerStart, end: closeStart, allowBold: false, allowItalic: allowItalic, into: &runs)
-                    i = closeEnd
-                    continue
-                }
-                i += 2
-                continue
-            }
-
-            // 斜体（*...*）
-            if allowItalic && u == ASCII.asterisk && !(i + 1 < end && units[i + 1] == ASCII.asterisk) {
+            // 斜体（*...* / _..._）
+            if allowItalic && !isDouble {
                 let innerStart = i + 1
-                if innerStart < end && !isInlineSpace(units[innerStart]) && units[innerStart] != ASCII.asterisk,
-                   let closeStart = findClosingSingleDelimiter(units, from: innerStart, end: end, delimiter: ASCII.asterisk, requireWordBoundary: false) {
-                    let closeEnd = closeStart + 1
-                    runs.append(MarkdownStyleRun(
-                        range: NSRange(location: i, length: closeEnd - i),
-                        syntaxRanges: [
-                            NSRange(location: i, length: 1),
-                            NSRange(location: closeStart, length: 1),
-                        ],
-                        kind: .italic
-                    ))
+                if leftOK && innerStart < end && !isInlineSpace(units[innerStart]) && units[innerStart] != u,
+                   let closeStart = findClosingSingleDelimiter(units, from: innerStart, end: end, delimiter: u, requireWordBoundary: isUnderscore) {
+                    runs.append(delimitedRun(openStart: i, closeStart: closeStart, delimiterLength: 1, kind: .italic))
                     scanInline(units, start: innerStart, end: closeStart, allowBold: allowBold, allowItalic: false, into: &runs)
-                    i = closeEnd
-                    continue
-                }
-            }
-
-            // 斜体（_..._、snake_case の途中は除外）
-            if allowItalic && u == ASCII.underscore && !(i + 1 < end && units[i + 1] == ASCII.underscore) {
-                let leftOK = i == start || !isASCIIWordChar(units[i - 1])
-                let innerStart = i + 1
-                if leftOK && innerStart < end && !isInlineSpace(units[innerStart]) && units[innerStart] != ASCII.underscore,
-                   let closeStart = findClosingSingleDelimiter(units, from: innerStart, end: end, delimiter: ASCII.underscore, requireWordBoundary: true) {
-                    let closeEnd = closeStart + 1
-                    runs.append(MarkdownStyleRun(
-                        range: NSRange(location: i, length: closeEnd - i),
-                        syntaxRanges: [
-                            NSRange(location: i, length: 1),
-                            NSRange(location: closeStart, length: 1),
-                        ],
-                        kind: .italic
-                    ))
-                    scanInline(units, start: innerStart, end: closeStart, allowBold: allowBold, allowItalic: false, into: &runs)
-                    i = closeEnd
+                    i = closeStart + 1
                     continue
                 }
             }
 
             i += 1
         }
+    }
+
+    /// 開き記号から閉じ記号までを覆い、両端の記号を薄く見せるラン。
+    private static func delimitedRun(openStart: Int, closeStart: Int, delimiterLength: Int, kind: MarkdownStyleRun.Kind) -> MarkdownStyleRun {
+        MarkdownStyleRun(
+            range: NSRange(location: openStart, length: closeStart + delimiterLength - openStart),
+            syntaxRanges: [
+                NSRange(location: openStart, length: delimiterLength),
+                NSRange(location: closeStart, length: delimiterLength),
+            ],
+            kind: kind
+        )
     }
 
     private static func findClosingBackticks(_ units: [UInt16], from start: Int, end: Int, count: Int) -> Int? {
@@ -595,7 +522,7 @@ public enum MarkdownStyler {
     private static func findClosingTripleAsterisk(_ units: [UInt16], from start: Int, end: Int) -> Int? {
         var i = start
         while i + 2 < end {
-            if units[i] == ASCII.backslash, i + 1 < end {
+            if units[i] == ASCII.backslash {
                 i += 2
                 continue
             }
@@ -621,7 +548,7 @@ public enum MarkdownStyler {
     ) -> Int? {
         var i = start
         while i + 1 < end {
-            if units[i] == ASCII.backslash, i + 1 < end {
+            if units[i] == ASCII.backslash {
                 i += 2
                 continue
             }

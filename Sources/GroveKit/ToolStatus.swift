@@ -20,11 +20,7 @@ public struct ToolStatus: Codable, Equatable, Sendable {
     }
 
     public static func storageKey(for tool: GroveTool) -> String {
-        storageKey(bundleID: tool.bundleID)
-    }
-
-    public static func storageKey(bundleID: String) -> String {
-        "status.\(bundleID)"
+        "status.\(tool.bundleID)"
     }
 
     public static func load(for tool: GroveTool, from defaults: UserDefaults = GroveShared.makeDefaults()) -> ToolStatus? {
@@ -53,7 +49,7 @@ public final class ToolStatusPublisher {
     private let changedNotification: Notification.Name?
     private let requestNotification: Notification.Name?
     private let now: () -> Date
-    private var requestObserverToken: DistributedObserverToken?
+    private var requestObserverToken: NotificationObserverToken?
     private var started = false
 
     public init(
@@ -84,7 +80,8 @@ public final class ToolStatusPublisher {
             self?.publish()
         }
         if let requestNotification {
-            let observer = DistributedNotificationCenter.default().addObserver(
+            let center = DistributedNotificationCenter.default()
+            let observer = center.addObserver(
                 forName: requestNotification,
                 object: nil,
                 queue: .main
@@ -93,7 +90,7 @@ public final class ToolStatusPublisher {
                     self?.publish()
                 }
             }
-            requestObserverToken = DistributedObserverToken(observer)
+            requestObserverToken = NotificationObserverToken(center: center, observer: observer)
         }
         publish()
     }

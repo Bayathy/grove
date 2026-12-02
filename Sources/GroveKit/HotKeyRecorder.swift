@@ -82,16 +82,18 @@ enum HotKeyKeyDownOutcome: Equatable {
 /// Esc で取り消し、Delete で無効化。
 /// 各ツールの設定画面では `HotKeyCenter` 経由で、ダッシュボードでは任意の `(tool, action)` を `HotKeyStore` 経由で編集する。
 public struct HotKeyRecorder: View {
+    private struct StoreBackend {
+        let tool: GroveTool
+        let store: HotKeyStore
+        let session: HotKeyRecordingSession
+        let revision: Int
+        let isFailed: Bool
+        let onChanged: (() -> Void)?
+    }
+
     private enum Backend {
         case center(HotKeyCenter)
-        case store(
-            tool: GroveTool,
-            store: HotKeyStore,
-            session: HotKeyRecordingSession,
-            revision: Int,
-            isFailed: Bool,
-            onChanged: (() -> Void)?
-        )
+        case store(StoreBackend)
     }
 
     private let action: HotKeyAction
@@ -123,14 +125,14 @@ public struct HotKeyRecorder: View {
         onChanged: (() -> Void)? = nil
     ) {
         self.action = action
-        self.backend = .store(
+        self.backend = .store(StoreBackend(
             tool: tool,
             store: store,
             session: session,
             revision: revision,
             isFailed: isFailed,
             onChanged: onChanged
-        )
+        ))
         self.showsLabel = showsLabel
         self.inlineNote = inlineNote
     }
@@ -139,29 +141,29 @@ public struct HotKeyRecorder: View {
         switch backend {
         case .center(let center):
             center.recordingActionID == action.id
-        case .store(let tool, _, let session, _, _, _):
-            session.isRecording(.init(tool: tool, action: action))
+        case .store(let backend):
+            backend.session.isRecording(.init(tool: backend.tool, action: action))
         }
     }
 
     private var targetTool: GroveTool? {
         switch backend {
         case .center(let center): center.tool
-        case .store(let tool, _, _, _, _, _): tool
+        case .store(let backend): backend.tool
         }
     }
 
     private var externalChangeToken: Int {
         switch backend {
         case .center(let center): center.externalChangeCount
-        case .store(_, _, _, let revision, _, _): revision
+        case .store(let backend): backend.revision
         }
     }
 
     private var isFailed: Bool {
         switch backend {
         case .center(let center): center.failedActionIDs.contains(action.id)
-        case .store(_, _, _, _, let isFailed, _): isFailed
+        case .store(let backend): backend.isFailed
         }
     }
 
@@ -267,9 +269,8 @@ public struct HotKeyRecorder: View {
         switch backend {
         case .center(let center):
             return center.key(for: action)
-        case .store(let tool, let store, _, let revision, _, _):
-            _ = revision
-            return store.key(for: action, in: tool)
+        case .store(let backend):
+            return backend.store.key(for: action, in: backend.tool)
         }
     }
 
@@ -277,8 +278,8 @@ public struct HotKeyRecorder: View {
         switch backend {
         case .center(let center):
             center.conflict(for: key, excluding: action)
-        case .store(let tool, let store, _, _, _, _):
-            store.conflict(for: key, excluding: action, in: tool)
+        case .store(let backend):
+            backend.store.conflict(for: key, excluding: action, in: backend.tool)
         }
     }
 
@@ -286,9 +287,9 @@ public struct HotKeyRecorder: View {
         switch backend {
         case .center(let center):
             center.setKey(key, for: action)
-        case .store(let tool, let store, _, _, _, let onChanged):
-            store.setKey(key, for: action, in: tool)
-            onChanged?()
+        case .store(let backend):
+            backend.store.setKey(key, for: action, in: backend.tool)
+            backend.onChanged?()
         }
     }
 
@@ -305,8 +306,8 @@ public struct HotKeyRecorder: View {
         switch backend {
         case .center(let center):
             center.startRecording(action, onKeyDown: handle)
-        case .store(let tool, _, let session, _, _, _):
-            session.start(.init(tool: tool, action: action), onKeyDown: handle)
+        case .store(let backend):
+            backend.session.start(.init(tool: backend.tool, action: action), onKeyDown: handle)
         }
     }
 
@@ -314,8 +315,8 @@ public struct HotKeyRecorder: View {
         switch backend {
         case .center(let center):
             center.stopRecording()
-        case .store(_, _, let session, _, _, _):
-            session.stop()
+        case .store(let backend):
+            backend.session.stop()
         }
     }
 
@@ -325,9 +326,9 @@ public struct HotKeyRecorder: View {
         switch backend {
         case .center(let center):
             other = center.resetToDefault(action)
-        case .store(let tool, let store, _, _, _, let onChanged):
-            other = store.resetToDefault(action, in: tool)
-            if other == nil { onChanged?() }
+        case .store(let backend):
+            other = backend.store.resetToDefault(action, in: backend.tool)
+            if other == nil { backend.onChanged?() }
         }
         if let other {
             message = Self.resetConflictMessage(defaultKey: action.defaultKey, conflict: other, currentTool: targetTool)

@@ -29,7 +29,7 @@ public final class HotKeyCenter {
     @ObservationIgnored private var nextID: UInt32 = 1
     @ObservationIgnored private var eventHandler: EventHandlerRef?
     @ObservationIgnored private var reloadObservers: [() -> Void] = []
-    @ObservationIgnored private var distributedObserverToken: DistributedObserverToken?
+    @ObservationIgnored private var distributedObserverToken: NotificationObserverToken?
     /// テストで Carbon の実登録を差し替えるためのフック。nil なら通常の Carbon 登録を使う。
     @ObservationIgnored private let registerOverride: ((HotKey, String) -> Bool)?
 
@@ -64,7 +64,8 @@ public final class HotKeyCenter {
         }
 
         if let notificationName {
-            let observer = DistributedNotificationCenter.default().addObserver(
+            let center = DistributedNotificationCenter.default()
+            let observer = center.addObserver(
                 forName: notificationName,
                 object: nil,
                 queue: .main
@@ -75,7 +76,7 @@ public final class HotKeyCenter {
                     self.reload()
                 }
             }
-            self.distributedObserverToken = DistributedObserverToken(observer)
+            self.distributedObserverToken = NotificationObserverToken(center: center, observer: observer)
         }
     }
 

@@ -1,22 +1,6 @@
 import AppKit
 import Observation
 
-/// `NotificationCenter` の購読を、所有者の解放時に確実に解除するためのトークン。
-/// `@MainActor` クラスの `deinit` は非隔離のため、解除処理だけを独立したオブジェクトへ切り出す。
-final class NotificationObserverToken: @unchecked Sendable {
-    private let center: NotificationCenter
-    private let observer: NSObjectProtocol
-
-    init(center: NotificationCenter, observer: NSObjectProtocol) {
-        self.center = center
-        self.observer = observer
-    }
-
-    deinit {
-        center.removeObserver(observer)
-    }
-}
-
 /// ハブアプリ Grove（`dev.local.grove`）が起動中かどうかを監視する。
 /// Grove が動いている間は各ツールのメニューバーアイコンを隠し、終了したら戻すために使う。
 @MainActor @Observable
@@ -87,6 +71,19 @@ public final class HubPresence {
 }
 
 public extension GroveTool {
+    /// `grove-<short>://action/<actionID>` を受け取り、設定ウィンドウを開くか `HotKeyCenter` に登録済みの操作を実行する。
+    @MainActor
+    func handleActionURLs(_ urls: [URL]) {
+        for url in urls {
+            guard let actionID = actionID(from: url) else { continue }
+            if actionID == Self.settingsActionID {
+                Self.openSettingsWindow()
+            } else {
+                HotKeyCenter.shared.perform(actionID: actionID)
+            }
+        }
+    }
+
     /// 実行中アプリの SwiftUI `Settings` ウィンドウを前面に開く。
     /// URL スキーム（`grove-<short>://action/settings`）からの呼び出しで使う。
     @MainActor

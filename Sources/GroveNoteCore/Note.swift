@@ -27,12 +27,7 @@ public struct Note: Identifiable, Hashable, Sendable {
     public static func extractTitle(from body: String) -> String {
         for rawLine in body.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty { continue }
-            var stripped = trimmed[...]
-            while stripped.first == "#" {
-                stripped = stripped.dropFirst()
-            }
-            let title = stripped.trimmingCharacters(in: .whitespaces)
+            let title = strippingHeadingMarks(trimmed)
             if !title.isEmpty {
                 return title
             }
@@ -46,17 +41,16 @@ public struct Note: Identifiable, Hashable, Sendable {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty { continue }
             if !foundTitle {
-                var stripped = trimmed[...]
-                while stripped.first == "#" {
-                    stripped = stripped.dropFirst()
-                }
-                if !stripped.trimmingCharacters(in: .whitespaces).isEmpty {
-                    foundTitle = true
-                }
+                foundTitle = !strippingHeadingMarks(trimmed).isEmpty
                 continue
             }
             return trimmed
         }
         return ""
+    }
+
+    /// 行頭の `#` と前後の空白を取り除く。
+    private static func strippingHeadingMarks(_ line: String) -> String {
+        line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
     }
 }

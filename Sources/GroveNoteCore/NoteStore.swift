@@ -16,11 +16,6 @@ private actor NoteFileWriter {
         try writeHandler(data, url)
     }
 
-    func write(_ data: Data, to url: URL, modificationDate: Date) throws {
-        try write(data, to: url)
-        try? FileManager.default.setAttributes([.modificationDate: modificationDate], ofItemAtPath: url.path)
-    }
-
     func remove(at url: URL) {
         try? FileManager.default.removeItem(at: url)
     }
@@ -231,13 +226,12 @@ public final class NoteStore {
         notes = Self.sortedByRecency(notes)
         setActiveNoteID(restored.id)
 
-        let url = fileURL(for: restored.id)
-        let data = Data(restored.body.utf8)
-        let mtime = restored.updatedAt
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try writeHandler(data, url)
-            try? FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: url.path)
+            try writeImmediately(restored.body, for: restored.id)
+            try? FileManager.default.setAttributes(
+                [.modificationDate: restored.updatedAt],
+                ofItemAtPath: fileURL(for: restored.id).path
+            )
         } catch {
             // 同期書き込みに失敗した場合はデバウンス経由で再試行できるようにする
             scheduleSave(for: restored.id, body: restored.body)
@@ -263,8 +257,7 @@ public final class NoteStore {
 
     /// 書き込み待ちのメモをすべて即座に原子的に書き出す（アプリ終了時などに呼ぶ）。
     public func flushAllSaves() {
-        let ids = Array(dirtyNoteIDs)
-        for id in ids {
+        for id in dirtyNoteIDs {
             flushSave(for: id)
         }
     }
@@ -272,14 +265,8 @@ public final class NoteStore {
     public func flushSave(for id: UUID) {
         guard dirtyNoteIDs.contains(id), let note = notes.first(where: { $0.id == id }) else { return }
         cancelPendingSave(for: id)
-        let url = fileURL(for: id)
-        let data = Data(note.body.utf8)
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try writeHandler(data, url)
-        } catch {
-            // 終了間際などでも落とさない
-        }
+        // 終了間際などでも落とさない
+        try? writeImmediately(note.body, for: id)
     }
 
     /// 進行中のデバウンス保存がすべて完了するまで待つ（テスト・セルフテスト用）。
@@ -290,6 +277,12 @@ public final class NoteStore {
                 await task.value
             }
         }
+    }
+
+    /// デバウンスと書き込みアクターを通さず、その場で同期的に書き出す。
+    private func writeImmediately(_ body: String, for id: UUID) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try writeHandler(Data(body.utf8), fileURL(for: id))
     }
 
     private var activeIndex: Int? {

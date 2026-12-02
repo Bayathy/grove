@@ -126,9 +126,7 @@ final class HubModel {
 
     @ObservationIgnored private let sharedDefaults: UserDefaults
     @ObservationIgnored private let appDefaults: UserDefaults
-    @ObservationIgnored private var workspaceObservers: [NSObjectProtocol] = []
-    @ObservationIgnored private var distributedObservers: [NSObjectProtocol] = []
-    @ObservationIgnored private var appObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var monitoringStarted = false
     @ObservationIgnored private var updateTask: Task<Void, Never>?
 
@@ -184,7 +182,7 @@ final class HubModel {
             NSWorkspace.didLaunchApplicationNotification,
             NSWorkspace.didTerminateApplicationNotification,
         ] {
-            workspaceObservers.append(wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+            observers.append(wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
                 // Notification 自体は非 Sendable のため、終了中プロセスの PID だけを取り出してから MainActor へ渡す
                 let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 let terminatingPID: pid_t? = (notification.name == NSWorkspace.didTerminateApplicationNotification)
@@ -197,7 +195,7 @@ final class HubModel {
         }
 
         let distCenter = DistributedNotificationCenter.default()
-        distributedObservers.append(distCenter.addObserver(
+        observers.append(distCenter.addObserver(
             forName: GroveShared.statusChangedNotification,
             object: nil,
             queue: .main
@@ -206,7 +204,7 @@ final class HubModel {
                 self?.refreshStatuses()
             }
         })
-        distributedObservers.append(distCenter.addObserver(
+        observers.append(distCenter.addObserver(
             forName: GroveShared.hotKeysChangedNotification,
             object: nil,
             queue: .main
@@ -216,7 +214,7 @@ final class HubModel {
             }
         })
 
-        appObservers.append(NotificationCenter.default.addObserver(
+        observers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
             queue: .main
@@ -235,21 +233,9 @@ final class HubModel {
     /// 「起動時にツールも起動する」がオンなら、インストール済みかつ未起動のツールを背面で開く。
     func launchInstalledToolsOnStartupIfEnabled() {
         guard !isSelfTest, launchToolsOnStart else { return }
-        let workspace = NSWorkspace.shared
-        let runningBundleIDs = Set(
-            workspace.runningApplications
-                .filter { !$0.isTerminated }
-                .compactMap(\.bundleIdentifier)
-        )
-        for tool in GroveTool.tools {
-            guard !runningBundleIDs.contains(tool.bundleID),
-                  let appURL = workspace.urlForApplication(withBundleIdentifier: tool.bundleID) else {
-                continue
-            }
-            let config = NSWorkspace.OpenConfiguration()
-            config.activates = false
-            config.addsToRecentItems = false
-            workspace.openApplication(at: appURL, configuration: config, completionHandler: nil)
+        let runningBundleIDs = Self.runningBundleIDs(excludingPID: nil)
+        for tool in GroveTool.tools where !runningBundleIDs.contains(tool.bundleID) {
+            launchTool(tool)
         }
     }
 
@@ -276,17 +262,7 @@ final class HubModel {
     func refreshTools(excludingTerminatingPID terminatingPID: pid_t? = nil) {
         guard !isSelfTest else { return }
         let workspace = NSWorkspace.shared
-        let runningBundleIDs = Set(
-            workspace.runningApplications
-                .filter { app in
-                    guard !app.isTerminated else { return false }
-                    if let terminatingPID, app.processIdentifier == terminatingPID {
-                        return false
-                    }
-                    return true
-                }
-                .compactMap(\.bundleIdentifier)
-        )
+        let runningBundleIDs = Self.runningBundleIDs(excludingPID: terminatingPID)
 
         toolEntries = GroveTool.tools.map { tool in
             let appURL = workspace.urlForApplication(withBundleIdentifier: tool.bundleID)
@@ -304,6 +280,14 @@ final class HubModel {
                 status: status
             )
         }
+    }
+
+    private static func runningBundleIDs(excludingPID: pid_t?) -> Set<String> {
+        Set(
+            NSWorkspace.shared.runningApplications
+                .filter { !$0.isTerminated && $0.processIdentifier != excludingPID }
+                .compactMap(\.bundleIdentifier)
+        )
     }
 
     /// 共有スイートから各ツールの `ToolStatus` だけを読み直す。
@@ -394,8 +378,6 @@ final class HubModel {
             guard let self else { return }
             do {
                 let release = try await self.fetchLatestRelease()
-                self.appDefaults.set(Date.now, forKey: Self.lastUpdateCheckKey)
-                self.latestRelease = release
                 if ReleaseParser.isNewer(release, than: self.currentVersion) {
                     self.updateState = .available(release)
                 } else {
@@ -424,10 +406,7 @@ final class HubModel {
                     release = cached
                 } else {
                     self.updateState = .checking
-                    let fetched = try await self.fetchLatestRelease()
-                    self.appDefaults.set(Date.now, forKey: Self.lastUpdateCheckKey)
-                    self.latestRelease = fetched
-                    release = fetched
+                    release = try await self.fetchLatestRelease()
                 }
 
                 self.updateState = .downloading(version: release.versionString)
@@ -440,18 +419,31 @@ final class HubModel {
         }
     }
 
+    /// 最新リリースを取得し、確認日時と結果を記録する。
     private func fetchLatestRelease() async throws -> ReleaseInfo {
-        var request = URLRequest(url: ReleaseParser.latestReleaseURL)
+        var request = makeRequest(url: ReleaseParser.latestReleaseURL)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 20
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("Grove/\(currentVersion)", forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await URLSession.shared.data(for: request)
+        try Self.ensureSuccess(response)
+        let release = try ReleaseParser.parse(data: data)
+        appDefaults.set(Date.now, forKey: Self.lastUpdateCheckKey)
+        latestRelease = release
+        return release
+    }
+
+    private func makeRequest(url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.setValue("Grove/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    private static func ensureSuccess(_ response: URLResponse) throws {
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw UpdateTransportError.httpStatus(http.statusCode)
         }
-        return try ReleaseParser.parse(data: data)
     }
 
     private func downloadAndVerify(release: ReleaseInfo) async throws -> URL {
@@ -459,22 +451,22 @@ final class HubModel {
         let tempDir = fm.temporaryDirectory.appendingPathComponent("grove-update-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
-        var pkgRequest = URLRequest(url: release.pkgAsset.downloadURL)
-        pkgRequest.setValue("Grove/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-        let (downloadedTmpURL, pkgResponse) = try await URLSession.shared.download(for: pkgRequest)
-        if let http = pkgResponse as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw UpdateTransportError.httpStatus(http.statusCode)
-        }
+        let (downloadedTmpURL, pkgResponse) = try await URLSession.shared.download(
+            for: makeRequest(url: release.pkgAsset.downloadURL)
+        )
+        try Self.ensureSuccess(pkgResponse)
 
         let destinationPkgURL = tempDir.appendingPathComponent(release.pkgAsset.name)
         try fm.moveItem(at: downloadedTmpURL, to: destinationPkgURL)
 
-        var shaRequest = URLRequest(url: release.sha256Asset.downloadURL)
-        shaRequest.setValue("Grove/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-        let (shaData, shaResponse) = try await URLSession.shared.data(for: shaRequest)
-        if let http = shaResponse as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+        let (shaData, shaResponse) = try await URLSession.shared.data(
+            for: makeRequest(url: release.sha256Asset.downloadURL)
+        )
+        do {
+            try Self.ensureSuccess(shaResponse)
+        } catch {
             try? fm.removeItem(at: tempDir)
-            throw UpdateTransportError.httpStatus(http.statusCode)
+            throw error
         }
         guard let checksumText = String(data: shaData, encoding: .utf8) else {
             try? fm.removeItem(at: tempDir)

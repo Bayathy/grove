@@ -160,8 +160,7 @@ final class MRUTracker {
         guard let refcon else { return }
         var pid: pid_t = 0
         AXUIElementGetPid(element, &pid)
-        var wid: CGWindowID = 0
-        let directID: CGWindowID? = (_AXUIElementGetWindow(element, &wid) == .success && wid != 0) ? wid : nil
+        let directID = axWindowID(of: element)
         let tracker = Unmanaged<MRUTracker>.fromOpaque(refcon).takeUnretainedValue()
         // AXObserver の RunLoopSource はメインの RunLoop に載せているためメインスレッドで呼ばれる
         MainActor.assumeIsolated {

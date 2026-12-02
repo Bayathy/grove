@@ -14,16 +14,18 @@ public enum GroveShared {
     }
 }
 
-/// `DistributedNotificationCenter` の購読を、所有者の解放時に確実に解除するためのトークン。
+/// 通知センター（`DistributedNotificationCenter` を含む）の購読を、所有者の解放時に確実に解除するためのトークン。
 /// `@MainActor` クラスの `deinit` は非隔離のため、解除処理だけを独立したオブジェクトへ切り出す。
-final class DistributedObserverToken: @unchecked Sendable {
+final class NotificationObserverToken: @unchecked Sendable {
+    private let center: NotificationCenter
     private let observer: NSObjectProtocol
 
-    init(_ observer: NSObjectProtocol) {
+    init(center: NotificationCenter, observer: NSObjectProtocol) {
+        self.center = center
         self.observer = observer
     }
 
     deinit {
-        DistributedNotificationCenter.default().removeObserver(observer)
+        center.removeObserver(observer)
     }
 }

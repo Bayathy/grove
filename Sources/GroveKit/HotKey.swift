@@ -154,5 +154,7 @@ public extension HotKeyAction {
 
     static let clipboard = Self(id: "clipboard", title: "クリップボード履歴", defaultKey: HotKey(keyCode: kVK_ANSI_V, modifiers: [.control, .option]))
 
+    static let noteToggle = Self(id: "noteToggle", title: "メモを開く・閉じる", defaultKey: HotKey(keyCode: kVK_ANSI_N, modifiers: [.control, .option]))
+
     static let switchWindows = Self(id: "switchWindows", title: "ウィンドウを切り替える", defaultKey: HotKey(keyCode: kVK_Tab, modifiers: [.option]))
 }

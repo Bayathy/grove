@@ -13,6 +13,7 @@ fi
 WORK="build/installer"
 OUT="build/Grove-$VERSION.pkg"
 
+# apps.tsv が空なら build-app.sh がここで止める。
 ./scripts/build-app.sh all release
 
 rm -rf "$WORK"
@@ -77,7 +78,6 @@ component() {
 app_outline=""
 app_choices=""
 app_pkg_refs=""
-app_count=0
 esc_version="$(xml_escape "$VERSION")"
 
 while IFS=$'\t' read -r product name bundle_id short_name description || [[ -n "$product" ]]; do
@@ -95,13 +95,7 @@ while IFS=$'\t' read -r product name bundle_id short_name description || [[ -n "
     app_choices+="        <pkg-ref id=\"$esc_bundle.pkg\"/>"$'\n'
     app_choices+="    </choice>"$'\n'
     app_pkg_refs+="    <pkg-ref id=\"$esc_bundle.pkg\" version=\"$esc_version\">$esc_product.pkg</pkg-ref>"$'\n'
-    app_count=$((app_count + 1))
 done < apps.tsv
-
-if [[ "$app_count" -eq 0 ]]; then
-    echo "error: no apps found in apps.tsv" >&2
-    exit 1
-fi
 
 for step in quit-betterss remove-betterss; do
     step_scripts="$(scripts_dir "$step")"

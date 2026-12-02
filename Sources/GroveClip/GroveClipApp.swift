@@ -55,27 +55,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !pendingURLs.isEmpty {
             let urls = pendingURLs
             pendingURLs.removeAll()
-            handleURLs(urls)
+            GroveTool.clip.handleActionURLs(urls)
         }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
         // 未起動のまま URL スキームで起こされた場合、起動完了前に届くことがあるため保留して後で実行する
         if isLaunched {
-            handleURLs(urls)
+            GroveTool.clip.handleActionURLs(urls)
         } else {
             pendingURLs.append(contentsOf: urls)
-        }
-    }
-
-    private func handleURLs(_ urls: [URL]) {
-        for url in urls {
-            guard let actionID = GroveTool.clip.actionID(from: url) else { continue }
-            if actionID == GroveTool.settingsActionID {
-                GroveTool.openSettingsWindow()
-            } else {
-                HotKeyCenter.shared.perform(actionID: actionID)
-            }
         }
     }
 }
