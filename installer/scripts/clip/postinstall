@@ -1,5 +1,0 @@
-#!/bin/sh
-# インストールしたユーザーのログインセッションで Grove Clip を起動する。
-. "$(dirname "$0")/quit-helper.sh"
-open_app "$3/Applications/Grove Clip.app"
-exit 0

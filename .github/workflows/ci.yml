@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # build-app.sh が CFBundleVersion に git rev-list --count HEAD を使うため全履歴を取得する
+          fetch-depth: 0
+
+      # macos-15 ランナーの既定は Xcode 16（Swift 6）
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build installer
+        run: ./scripts/build-installer.sh
