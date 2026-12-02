@@ -25,7 +25,11 @@ assemble() {
     cp "$BIN_DIR/$product" "$app/Contents/MacOS/$product"
     cp "Resources/$product/Info.plist" "$app/Contents/Info.plist"
     cp "Resources/$product/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
-    codesign --force --options runtime --sign "$IDENTITY" "$app"
+    # Hardened Runtime ではマイクなどの利用に entitlement が要る。ファイルがあるアプリだけ付ける。
+    local entitlements="Resources/$product/$product.entitlements"
+    local sign_args=(--force --options runtime --sign "$IDENTITY")
+    [[ -f "$entitlements" ]] && sign_args+=(--entitlements "$entitlements")
+    codesign "${sign_args[@]}" "$app"
     echo "built: $app"
 }
 
