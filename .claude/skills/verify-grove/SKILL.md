@@ -1,6 +1,6 @@
 ---
 name: verify-grove
-description: Grove（macOS のメニューバーアプリ Grove Capture と Grove Clip）を DEBUG ビルドで実際に起動し、クリップボード履歴、注釈エディタ、範囲選択オーバーレイ、画面録画の動作を証拠付きで確かめる。grove のコードを変えたあと、完了と言う前に使う。
+description: Grove（macOS のメニューバーアプリ Grove Capture・Grove Clip・Grove Note）を DEBUG ビルドで実際に起動し、クリップボード履歴、メモ、注釈エディタ、範囲選択オーバーレイ、画面録画の動作を証拠付きで確かめる。grove のコードを変えたあと、完了と言う前に使う。
 ---
 
 # Grove の動作検証
@@ -10,20 +10,21 @@ Grove はメニューバー常駐の AppKit/SwiftUI アプリで、ターミナ�
 すべての操作は `verify.sh` から行う。リポジトリのルート（`grove/`）で実行する。
 
 ```bash
-.claude/skills/verify-grove/verify.sh <build|doctor|clip|editor|overlay|recording-check|cleanup>
+.claude/skills/verify-grove/verify.sh <build|doctor|clip|note|editor|overlay|recording-check|cleanup>
 ```
 
 Claude Code の Bash sandbox 内では `swift build`（内部で sandbox-exec を使う）、GUI アプリの起動、`pgrep` が失敗する。`build`、`doctor`、各セルフテストは sandbox の外で実行する。
 
 ## Launch
 
-1. `verify.sh build` で両アプリを debug 構成でビルドする。`build/Grove Capture.app` と `build/Grove Clip.app` ができる。release ビルドにはセルフテストが入らない。
-2. 各セルフテスト（`clip` `editor` `overlay`）は実行ファイルを直接起動し、完了のログ行を待ってから自分で起動したプロセスだけを止める。サーバーのように起動したままにはしない。
-3. 準備完了の合図はログ行。`clipboard-selftest: done`、`selftest: annotations=`、`overlay-selftest: result=` のいずれかが出れば、その機能は最後まで動いている。
+1. `verify.sh build` で各アプリを debug 構成でビルドする。`build/Grove Capture.app`、`build/Grove Clip.app`、`build/Grove Note.app` ができる。release ビルドにはセルフテストが入らない。
+2. 各セルフテスト（`clip` `note` `editor` `overlay`）は実行ファイルを直接起動し、完了のログ行を待ってから自分で起動したプロセスだけを止める。サーバーのように起動したままにはしない。
+3. 準備完了の合図はログ行。`clipboard-selftest: done`、`note-selftest: done`、`selftest: annotations=`、`overlay-selftest: result=` のいずれかが出れば、その機能は最後まで動いている。
 
 データの隔離:
 
 - Grove Clip は `GROVE_CLIP_CLIPBOARD_DIR` で履歴の保存先を証拠ディレクトリへ移し、専用のペーストボード `dev.local.groveclip.selftest` を使う。利用者のクリップボードと履歴には触れない。旧データ移行もこの変数があると飛ばす。
+- Grove Note は `GROVE_NOTE_DIR` でメモの保存先を証拠ディレクトリへ移し、一時的な UserDefaults スイートを使う。利用者のメモやウィンドウ位置・前回開いたメモには触れない。
 - Grove Capture には保存先の差し替えがない。デモ画像のファイルは本物のキャッシュ `~/Library/Caches/dev.local.grovecapture/Captures` に残る（3 日で消える）。
 - 設定（UserDefaults）は両アプリともインストール済みのものと共有する（バンドル ID が同じ `dev.local.grovecapture` と `dev.local.groveclip`）。エディタの装飾は最後に使った設定から、Clip の記録の on/off も利用者の設定から読む。
 
@@ -44,6 +45,7 @@ Claude Code の Bash sandbox 内では `swift build`（内部で sandbox-exec �
 | コマンド | 機能 | 所要 |
 | --- | --- | --- |
 | `verify.sh clip` | クリップボード履歴の取り込みとパネル表示 | 約 11 秒 |
+| `verify.sh note` | メモの入力・Markdown 装飾・切り替え・デバウンス保存・スナップショット | 約 2 秒 |
 | `verify.sh editor` | 注釈エディタの描画と書き出し | 約 3 秒 |
 | `verify.sh overlay` | 範囲選択オーバーレイ | 約 4 秒 |
 | `verify.sh recording-check` | 人が録画した最新ファイルの音声トラック | 即時 |
@@ -55,7 +57,7 @@ Claude Code の Bash sandbox 内では `swift build`（内部で sandbox-exec �
 各実行は `build/verify/<日時>-<コマンド>/` に証拠を残す。`build/` は `.gitignore` 済み。
 
 - ログ: `<コマンド>.log`。完了の行と、そこに出る値（取り込んだ種類、注釈の一覧など）が証拠になる
-- 副作用: `clip` は `clipboard/history.json` と `clipboard/images/`、`editor` は `editor-export.png`、`recording-check` は録画ファイルのコピーと `afinfo.txt`
+- 副作用: `clip` は `clipboard/history.json` と `clipboard/images/`、`note` は `notes/*.md` と `note-panel.png`、`editor` は `editor-export.png`、`recording-check` は録画ファイルのコピーと `afinfo.txt`
 - 画像は Read で開いて目で確かめる。ログの値と画像の中身が合っていることまで見る
 
 証明の基準:

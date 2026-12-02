@@ -2,3 +2,4 @@
 # executable	display_name	bundle_id	short_name	description
 GroveCapture	Grove Capture	dev.local.grovecapture	capture	スクリーンショット、注釈エディタ、画面録画
 GroveClip	Grove Clip	dev.local.groveclip	clip	クリップボード履歴
+GroveNote	Grove Note	dev.local.grovenote	note	メモ

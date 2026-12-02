@@ -31,6 +31,21 @@ struct Pen {
         fill(CGPath(roundedRect: rect(x, y, w, h), cornerWidth: r * scale, cornerHeight: r * scale, transform: nil), color, alpha, multiply)
     }
 
+    /// 丸い線端の直線。
+    func line(_ start: (CGFloat, CGFloat), _ end: (CGFloat, CGFloat), width: CGFloat, _ color: NSColor, alpha: CGFloat = 1, multiply: Bool = true) {
+        let path = CGMutablePath()
+        path.move(to: pt(start.0, start.1))
+        path.addLine(to: pt(end.0, end.1))
+        ctx.saveGState()
+        if multiply { ctx.setBlendMode(.multiply) }
+        ctx.addPath(path)
+        ctx.setStrokeColor(color.withAlphaComponent(alpha).cgColor)
+        ctx.setLineWidth(width * scale)
+        ctx.setLineCap(.round)
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+
     /// 角を丸めた L 字の線。start → before まで直線、corner を制御点に after まで曲げ、end まで直線。
     func bracket(_ start: (CGFloat, CGFloat), _ before: (CGFloat, CGFloat), corner: (CGFloat, CGFloat),
                  _ after: (CGFloat, CGFloat), _ end: (CGFloat, CGFloat), width: CGFloat, _ color: NSColor) {
@@ -93,6 +108,13 @@ let icons: [Icon] = [
         p.roundRect(26, 32, 38, 46, r: 11, Palette.amber, alpha: 0.85)
         p.roundRect(38, 22, 38, 46, r: 11, Palette.coral, alpha: 0.7)
         p.circle(57, 22, 6.5, Palette.moss, alpha: 0.8)
+    },
+    // Note: Sage のページに Bark の 2 本の行線と、留め点の Moss
+    Icon(name: "grove-note") { p in
+        p.roundRect(25, 20, 50, 60, r: 12, Palette.sage, alpha: 0.85)
+        p.line((36, 44), (64, 44), width: 6, Palette.bark, alpha: 0.85)
+        p.line((36, 58), (55, 58), width: 6, Palette.bark, alpha: 0.85)
+        p.circle(69, 25, 9, Palette.moss, alpha: 0.85)
     },
 ]
 

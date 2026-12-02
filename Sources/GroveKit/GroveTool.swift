@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import Foundation
 
 /// Grove スイートに含まれる各アプリの定義。
@@ -76,9 +77,26 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
         actions: [.clipboard]
     )
 
+    public static let note = GroveTool(
+        executable: "GroveNote",
+        displayName: "Grove Note",
+        bundleID: "dev.local.grovenote",
+        shortName: "note",
+        actions: [.noteToggle]
+    )
+
     /// 全ツールの一覧。`apps.tsv` と同じ並びで保つ。
     public static let all: [GroveTool] = [
         .capture,
         .clip,
+        .note,
     ]
+}
+
+public extension HotKeyAction {
+    static let noteToggle = Self(
+        id: "noteToggle",
+        title: "メモを開く・閉じる",
+        defaultKey: HotKey(keyCode: kVK_ANSI_N, modifiers: [.control, .option])
+    )
 }

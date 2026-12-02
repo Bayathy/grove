@@ -27,6 +27,7 @@ Grove の利用者向けの動作を確かめるときの手順の元。アプ�
 ## 機能
 
 - [クリップボード履歴](./clipboard-history.md): Grove Clip の取り込み、種類の判定、パスワードの除外、重複の扱い、パネル表示
+- [メモ](./note.md): Grove Note のフローティングパネル、Markdown のライブ装飾、メモ切り替え、デバウンス保存
 - [注釈エディタ](./editor-annotations.md): Grove Capture のエディタでの注釈の描画、選択と移動、書き出し
 - [範囲選択](./region-selection.md): 撮影前の範囲選択オーバーレイとキャンセル
 - [画面録画](./screen-recording.md): 録画、マイクとシステム音声。人の操作が要る
