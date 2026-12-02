@@ -17,18 +17,17 @@ public final class HotKeyCenter {
     /// 外部からの変更通知（`hotKeysChanged`）を受け取るたびに増やす。古い衝突メッセージの消去に使う。
     public private(set) var externalChangeCount = 0
     /// キーを記録中の操作。記録は同時に一つだけ。
-    public private(set) var recordingActionID: String?
+    public var recordingActionID: String? { recordingSession.activeTarget?.actionID }
 
     public let store: HotKeyStore
     public let tool: GroveTool?
 
+    @ObservationIgnored private let recordingSession = HotKeyRecordingSession()
     @ObservationIgnored private var actions: [HotKeyAction] = []
     @ObservationIgnored private var handlers: [String: () -> Void] = [:]
     @ObservationIgnored private var registered: [UInt32: (ref: EventHotKeyRef, actionID: String)] = [:]
     @ObservationIgnored private var nextID: UInt32 = 1
     @ObservationIgnored private var eventHandler: EventHandlerRef?
-    @ObservationIgnored private var recordingMonitor: Any?
-    @ObservationIgnored private var recordingObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var reloadObservers: [() -> Void] = []
     @ObservationIgnored private var distributedObserverToken: DistributedObserverToken?
     /// テストで Carbon の実登録を差し替えるためのフック。nil なら通常の Carbon 登録を使う。
@@ -132,29 +131,16 @@ public final class HotKeyCenter {
     /// キーの記録を始める。記録中は登録を外し、押したキーで操作が動かないようにする。
     /// ほかの操作を記録中ならそちらを止める。アプリやウィンドウが前面から外れたら記録をやめて登録を戻す。
     public func startRecording(_ action: HotKeyAction, onKeyDown: @escaping (NSEvent) -> Void) {
-        stopRecording()
-        recordingActionID = action.id
+        recordingSession.stop()
         unregisterAll()
-        recordingMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            onKeyDown(event)
-            return nil
-        }
-        let center = NotificationCenter.default
-        for name in [NSApplication.didResignActiveNotification, NSWindow.didResignKeyNotification] {
-            recordingObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.stopRecording() }
-            })
+        let target = HotKeyRecordingSession.Target(bundleID: tool?.bundleID ?? "", actionID: action.id)
+        recordingSession.start(target, onKeyDown: onKeyDown) { [weak self] in
+            self?.reload()
         }
     }
 
     public func stopRecording() {
-        guard recordingActionID != nil else { return }
-        if let recordingMonitor { NSEvent.removeMonitor(recordingMonitor) }
-        recordingMonitor = nil
-        recordingObservers.forEach(NotificationCenter.default.removeObserver)
-        recordingObservers.removeAll()
-        recordingActionID = nil
-        reload()
+        recordingSession.stop()
     }
 
     private func reload() {

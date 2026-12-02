@@ -33,6 +33,14 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
         self.actions = actions
     }
 
+    /// 各ツールの設定ウィンドウを開く予約済み URL アクション ID（`grove-<short>://action/settings`）。
+    public static let settingsActionID = "settings"
+
+    /// このツールの設定画面を URL スキームから開く URL（`grove-<short>://action/settings`）。
+    public var settingsURL: URL? {
+        actionURL(for: Self.settingsActionID)
+    }
+
     /// 実行中のプロセスに対応するツール。テストなど .app バンドル外で動くときは nil。
     public static var current: GroveTool? {
         guard let bundleID = Bundle.main.bundleIdentifier else { return nil }
@@ -60,6 +68,14 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
         guard !actionID.isEmpty, !actionID.contains("/") else { return nil }
         return actionID
     }
+
+    public static let hub = GroveTool(
+        executable: "Grove",
+        displayName: "Grove",
+        bundleID: "dev.local.grove",
+        shortName: "hub",
+        actions: []
+    )
 
     public static let capture = GroveTool(
         executable: "GroveCapture",
@@ -93,8 +109,17 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
         actions: [.switchWindows]
     )
 
-    /// 全ツールの一覧。`apps.tsv` と同じ並びで保つ。
+    /// 全アプリの一覧（ハブを含む）。`apps.tsv` と同じ並びで保つ。
     public static let all: [GroveTool] = [
+        .hub,
+        .capture,
+        .clip,
+        .note,
+        .switch,
+    ]
+
+    /// ハブを除いたツール群。ダッシュボードの一覧やショートカット管理で使う。
+    public static let tools: [GroveTool] = [
         .capture,
         .clip,
         .note,

@@ -68,8 +68,14 @@ import Testing
     }
 
     @Test func derivesURLSchemesAndCurrentIsNilInTests() {
+        #expect(GroveTool.hub.urlScheme == "grove-hub")
+        #expect(GroveTool.hub.actions.isEmpty)
+        #expect(GroveTool.tools == [.capture, .clip, .note, .switch])
+        #expect(!GroveTool.tools.contains(.hub))
         #expect(GroveTool.capture.urlScheme == "grove-capture")
         #expect(GroveTool.clip.urlScheme == "grove-clip")
+        #expect(GroveTool.capture.settingsURL?.absoluteString == "grove-capture://action/settings")
+        #expect(GroveTool.capture.actionID(from: GroveTool.capture.settingsURL!) == GroveTool.settingsActionID)
         #expect(GroveTool.current == nil)
         #expect(GroveShared.suiteName == "dev.local.grove.shared")
         #expect(!GroveShared.suiteName.hasPrefix("group."))

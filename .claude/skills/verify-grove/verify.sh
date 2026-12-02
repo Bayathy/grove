@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Grove の DEBUG セルフテストを起動し、ログと書き出し結果を証拠ディレクトリに残す。
-# 使い方: .claude/skills/verify-grove/verify.sh <build|doctor|clip|note|switch|editor|overlay|recording-check|cleanup>
+# 使い方: .claude/skills/verify-grove/verify.sh <build|doctor|hub|clip|note|switch|editor|overlay|recording-check|cleanup>
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT"
 
+HUB_BIN="build/Grove.app/Contents/MacOS/Grove"
 CAPTURE_BIN="build/Grove Capture.app/Contents/MacOS/GroveCapture"
 CLIP_BIN="build/Grove Clip.app/Contents/MacOS/GroveClip"
 NOTE_BIN="build/Grove Note.app/Contents/MacOS/GroveNote"
@@ -54,7 +55,7 @@ case "${1:-}" in
     doctor)
         warnings=0
         warn() { echo "warn: $*"; warnings=$((warnings + 1)); }
-        for bin in "$CAPTURE_BIN" "$CLIP_BIN" "$NOTE_BIN" "$SWITCH_BIN"; do
+        for bin in "$HUB_BIN" "$CAPTURE_BIN" "$CLIP_BIN" "$NOTE_BIN" "$SWITCH_BIN"; do
             [[ -x "$bin" ]] || die "missing $bin; run: $0 build"
             grep -aq "selftest" "$bin" || die "$bin is a release build; run: $0 build"
             newer="$(find Sources Package.swift -newer "$bin" -type f | head -1)"
@@ -65,7 +66,7 @@ case "${1:-}" in
         [[ "$(defaults read dev.local.groveclip clipboardRecording 2>/dev/null || true)" != "0" ]] \
             || warn "clipboard recording is off in Grove Clip settings (shared with the installed app); clip self-test will record nothing"
         echo "running instances (installed copies are fine):"
-        pgrep -lf "GroveCapture|GroveClip|GroveNote|GroveSwitch" || echo "  none"
+        pgrep -lf "Grove\.app/Contents/MacOS/Grove|GroveCapture|GroveClip|GroveNote|GroveSwitch" || echo "  none"
         if [[ -s "$PID_FILE" ]]; then
             while read -r pid; do
                 ps -p "$pid" -o command= 2>/dev/null | grep "$ROOT/build/Grove" >/dev/null && warn "verify process $pid still running; run: $0 cleanup"
@@ -73,6 +74,13 @@ case "${1:-}" in
         fi
         (( warnings == 0 )) || die "doctor: $warnings warning(s)"
         echo "doctor: ok"
+        ;;
+    hub)
+        mkdir -p "$RUN_DIR"
+        GROVE_HUB_SELFTEST="$ROOT/$RUN_DIR" \
+            launch hub "hub-selftest: done" 20 "$HUB_BIN"
+        [[ -s "$RUN_DIR/hub-dashboard.png" ]] || die "hub snapshot missing"
+        echo "evidence: $RUN_DIR"
         ;;
     clip)
         mkdir -p "$RUN_DIR"
@@ -132,7 +140,7 @@ case "${1:-}" in
         echo "cleanup: done (evidence kept in $VERIFY_DIR)"
         ;;
     *)
-        echo "usage: $0 <build|doctor|clip|note|switch|editor|overlay|recording-check|cleanup>" >&2
+        echo "usage: $0 <build|doctor|hub|clip|note|switch|editor|overlay|recording-check|cleanup>" >&2
         exit 64
         ;;
 esac

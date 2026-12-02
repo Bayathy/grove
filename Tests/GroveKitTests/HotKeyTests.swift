@@ -239,6 +239,25 @@ import Testing
         #expect(crossReset == "既定の \(defaultKey.display) は Grove Clip の「クリップボード履歴」が使っています")
     }
 
+    @Test func evaluatesKeyDownEventsConsistently() async {
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+            let lookup: (HotKey) -> (tool: GroveTool, action: HotKeyAction)? = { key in
+                store.conflict(for: key, excluding: .captureArea, in: .capture)
+            }
+
+            #expect(HotKeyRecorder.evaluateKeyDown(keyCode: kVK_Escape, modifiers: [], currentTool: .capture, conflict: lookup) == .cancelled)
+            #expect(HotKeyRecorder.evaluateKeyDown(keyCode: kVK_Delete, modifiers: [], currentTool: .capture, conflict: lookup) == .cleared)
+            #expect(HotKeyRecorder.evaluateKeyDown(keyCode: kVK_ANSI_C, modifiers: [.command], currentTool: .capture, conflict: lookup) == .rejected("⌃ か ⌥ と組み合わせてください"))
+            #expect(
+                HotKeyRecorder.evaluateKeyDown(keyCode: kVK_ANSI_V, modifiers: [.control, .option], currentTool: .capture, conflict: lookup)
+                    == .rejected("Grove Clip の「クリップボード履歴」と同じキーです")
+            )
+            let freeKey = HotKey(keyCode: kVK_ANSI_K, modifiers: [.control, .option])
+            #expect(HotKeyRecorder.evaluateKeyDown(keyCode: kVK_ANSI_K, modifiers: [.control, .option], currentTool: .capture, conflict: lookup) == .accepted(freeKey))
+        }
+    }
+
     @Test func letterKeyHasMenuShortcut() {
         let key = HotKey(keyCode: kVK_ANSI_A, modifiers: [.control, .option])
         #expect(key.display.hasPrefix("⌃⌥"))

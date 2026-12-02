@@ -6,9 +6,12 @@ import SwiftUI
 @main
 struct GroveCaptureApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var hub = HubPresence.shared
 
     var body: some Scene {
-        MenuBarExtra {
+        // Grove 起動中は自分のアイコンを隠すが、録画中だけは一押しで停止できるよう表示を残す
+        let showsMenuBarIcon = !hub.isRunning || delegate.app.recordingState != .idle
+        MenuBarExtra(isInserted: .constant(showsMenuBarIcon)) {
             MenuContent(app: delegate.app)
         } label: {
             MenuBarLabel(state: delegate.app.recordingState)
@@ -71,7 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleURLs(_ urls: [URL]) {
         for url in urls {
-            if let actionID = GroveTool.capture.actionID(from: url) {
+            guard let actionID = GroveTool.capture.actionID(from: url) else { continue }
+            if actionID == GroveTool.settingsActionID {
+                GroveTool.openSettingsWindow()
+            } else {
                 HotKeyCenter.shared.perform(actionID: actionID)
             }
         }

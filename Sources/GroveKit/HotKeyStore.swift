@@ -15,7 +15,7 @@ public struct HotKeyStore: @unchecked Sendable {
 
     public init(
         defaults: UserDefaults,
-        tools: [GroveTool] = GroveTool.all,
+        tools: [GroveTool] = GroveTool.tools,
         notificationName: Notification.Name? = GroveShared.hotKeysChangedNotification
     ) {
         self.defaults = defaults

@@ -6,9 +6,10 @@ import SwiftUI
 @main
 struct GroveNoteApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var hub = HubPresence.shared
 
     var body: some Scene {
-        MenuBarExtra("Grove Note", systemImage: "note.text") {
+        MenuBarExtra("Grove Note", systemImage: "note.text", isInserted: .constant(!hub.isRunning)) {
             MenuContent(panel: delegate.panel)
         }
         .menuBarExtraStyle(.menu)
@@ -73,7 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleURLs(_ urls: [URL]) {
         for url in urls {
-            if let actionID = GroveTool.note.actionID(from: url) {
+            guard let actionID = GroveTool.note.actionID(from: url) else { continue }
+            if actionID == GroveTool.settingsActionID {
+                GroveTool.openSettingsWindow()
+            } else {
                 HotKeyCenter.shared.perform(actionID: actionID)
             }
         }

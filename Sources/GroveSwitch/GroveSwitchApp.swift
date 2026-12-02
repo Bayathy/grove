@@ -5,9 +5,10 @@ import SwiftUI
 @main
 struct GroveSwitchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var hub = HubPresence.shared
 
     var body: some Scene {
-        MenuBarExtra("Grove Switch", systemImage: "macwindow.on.rectangle") {
+        MenuBarExtra("Grove Switch", systemImage: "macwindow.on.rectangle", isInserted: .constant(!hub.isRunning)) {
             MenuContent(controller: delegate.controller)
         }
         .menuBarExtraStyle(.menu)
@@ -132,7 +133,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleURLs(_ urls: [URL]) {
         for url in urls {
-            if GroveTool.switch.actionID(from: url) == HotKeyAction.switchWindows.id {
+            guard let actionID = GroveTool.switch.actionID(from: url) else { continue }
+            if actionID == GroveTool.settingsActionID {
+                GroveTool.openSettingsWindow()
+            } else if actionID == HotKeyAction.switchWindows.id {
                 controller.openSticky()
             }
         }
