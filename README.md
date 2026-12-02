@@ -51,6 +51,8 @@ macOS には、別のアプリが同じキーを持っているかを調べる�
 
 ## インストール
 
+[GitHub Releases](https://github.com/Bayathy/grove/releases) から `Grove-<バージョン>.pkg` をダウンロードして開く。手元でビルドして入れることもできる。
+
 ```bash
 ./scripts/build-installer.sh
 open build/Grove-0.2.0.pkg
@@ -62,7 +64,7 @@ open build/Grove-0.2.0.pkg
 - 両方を入れるときだけ `/Applications/BetterSS.app` を削除する。片方だけなら残りの機能のために BetterSS を残す
 - 選んだアプリを `/Applications` に入れて起動する
 
-署名はアドホックなので、Gatekeeper に止められたら Finder で .pkg を右クリックして「開く」を選ぶ。
+公証のない自己署名のため、別の Mac で初回に Gatekeeper へ止められたらシステム設定 › プライバシーとセキュリティ の「このまま開く」から許可する。
 
 ## ビルド
 
@@ -82,11 +84,27 @@ open "build/Grove Capture.app"
 - Grove Capture: 画面収録。初回のキャプチャ時にダイアログが出る。システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音 でオンにし、アプリを再起動する
 - Grove Clip: アクセシビリティ（自動貼り付け用）。Grove Clip の設定から許可する
 
-既定ではアドホック署名でビルドするため、再ビルドすると署名が変わり、許可を付け直す必要がある。開発用の証明書があれば、署名 ID を指定すると許可が保たれる。
+初回だけ `./scripts/create-signing-cert.sh` を実行して自己署名証明書「Grove Self-Signed」をログインキーチェーンに作っておくと、以降のビルドで自動的にこの証明書が使われ、再ビルドや更新のあとも許可が保たれる。証明書がない場合はアドホック署名に落ち、再ビルドのたびに許可を付け直す必要がある。別の証明書を使いたいときは `GROVE_SIGN_IDENTITY` で指定する。
 
 ```bash
-GROVE_SIGN_IDENTITY="Apple Development: Your Name (XXXXXXXXXX)" ./scripts/build-app.sh
+./scripts/create-signing-cert.sh
 ```
+
+スクリプトは `~/.grove-signing/` に CI 用の `.p12` とパスワードも書き出し、GitHub Actions の Secrets（`GROVE_SIGNING_P12`、`GROVE_SIGNING_P12_PASSWORD`）を登録する `gh secret set` コマンドを表示する。登録すると CI も同じ証明書で署名する。
+
+## リリース
+
+`VERSION` を書き換えてコミットし、対応する `v` タグを push する。
+
+```bash
+echo X.Y.Z > VERSION
+git add VERSION
+git commit -m "vX.Y.Z"
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
+`v*` タグを push すると GitHub Actions がテストとインストーラのビルドを行い、`Grove-<バージョン>.pkg` と `.sha256` を GitHub Releases に公開する。タグと `VERSION` が一致しない場合は失敗する。タグに `-` を含む場合はプレリリース扱いになる。
 
 ## BetterSS からの移行
 

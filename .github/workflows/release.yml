@@ -1,0 +1,172 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # バージョン検証・CFBundleVersion（コミット数）・前タグ探索のため全履歴を取得する
+          fetch-depth: 0
+
+      - name: Verify tag matches VERSION
+        id: version
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          tag_version="${tag#v}"
+          file_version="$(tr -d '[:space:]' < VERSION)"
+          if [[ -z "$file_version" ]]; then
+            echo "error: VERSION is empty" >&2
+            exit 1
+          fi
+          if [[ "$tag_version" != "$file_version" ]]; then
+            echo "error: tag ($tag) does not match VERSION ($file_version)" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$file_version" >> "$GITHUB_OUTPUT"
+
+      # macos-15 ランナーの既定は Xcode 16（Swift 6）
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Set up signing certificate
+        id: signing
+        env:
+          GROVE_SIGNING_P12: ${{ secrets.GROVE_SIGNING_P12 }}
+          GROVE_SIGNING_P12_PASSWORD: ${{ secrets.GROVE_SIGNING_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Secret が未設定ならアドホック署名で続け、リリースノートにその旨を記録する
+          if [[ -z "${GROVE_SIGNING_P12:-}" ]]; then
+            echo "mode=adhoc" >> "$GITHUB_OUTPUT"
+            echo "GROVE_SIGNING_P12 is not set; continuing with ad-hoc signing."
+            exit 0
+          fi
+
+          if [[ -z "${GROVE_SIGNING_P12_PASSWORD:-}" ]]; then
+            echo "error: GROVE_SIGNING_P12 is set, but GROVE_SIGNING_P12_PASSWORD is empty" >&2
+            exit 1
+          fi
+
+          keychain_path="${RUNNER_TEMP}/grove-signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          p12_path="${RUNNER_TEMP}/grove-signing.p12"
+
+          # 途中失敗しても復号済みの .p12 を残さないようステップ終了時に消す
+          trap 'rm -f "${p12_path:-}"' EXIT
+
+          # 改行や空白を含んでいても確実にデコードする
+          printf '%s' "$GROVE_SIGNING_P12" | tr -d '[:space:]' | base64 --decode > "$p12_path"
+          chmod 600 "$p12_path"
+
+          # クリーンアップステップが確実に消せるよう、作成前にパスを記録する
+          echo "GROVE_KEYCHAIN_PATH=$keychain_path" >> "$GITHUB_ENV"
+
+          security delete-keychain "$keychain_path" 2>/dev/null || true
+          security create-keychain -p "$keychain_password" "$keychain_path"
+          # ビルド途中の自動ロックで署名が止まらないようタイムアウトを切る
+          security set-keychain-settings "$keychain_path"
+          security unlock-keychain -p "$keychain_password" "$keychain_path"
+
+          # codesign が対話なしで秘密鍵を使えるよう -T とパーティションリストを設定する
+          security import "$p12_path" \
+            -k "$keychain_path" \
+            -P "$GROVE_SIGNING_P12_PASSWORD" \
+            -f pkcs12 \
+            -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path"
+
+          # 既存の検索リストを保ったまま一時キーチェーンを先頭へ足す
+          existing_keychains=()
+          while IFS= read -r line; do
+            kc="${line#\"}"
+            kc="${kc%\"}"
+            if [[ -n "$kc" ]]; then
+              existing_keychains+=("$kc")
+            fi
+          done < <(security list-keychains -d user | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+          security list-keychains -d user -s "$keychain_path" ${existing_keychains[@]+"${existing_keychains[@]}"}
+
+          echo "GROVE_SIGN_IDENTITY=Grove Self-Signed" >> "$GITHUB_ENV"
+          echo "mode=self-signed" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build installer
+        run: ./scripts/build-installer.sh
+
+      - name: Compute SHA-256 checksum
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # ダウンロード先でそのまま shasum -a 256 -c できるよう、ディレクトリ名を含めない形で書き出す
+          (cd build && shasum -a 256 "Grove-${VERSION}.pkg" > "Grove-${VERSION}.pkg.sha256")
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          set -euo pipefail
+          prev_tag=""
+          if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+            prev_tag="$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)"
+          fi
+
+          if [[ -n "$prev_tag" ]]; then
+            commits="$(git log --pretty=format:'- %s' "${prev_tag}..HEAD")"
+          else
+            commits="$(git log --pretty=format:'- %s')"
+          fi
+          if [[ -z "$commits" ]]; then
+            commits="- 変更なし"
+          fi
+
+          if [[ "$SIGNING_MODE" == "self-signed" ]]; then
+            signing_note="署名: 自己署名証明書（Grove Self-Signed）"
+          else
+            signing_note="署名: アドホック署名（更新のたびに許可を付け直す必要があります）"
+          fi
+
+          notes_file="${RUNNER_TEMP}/release-notes.md"
+          {
+            printf '## 変更点\n\n'
+            printf '%s\n\n' "$commits"
+            printf '%s\n' "$signing_note"
+            printf '別の Mac での初回起動時は、システム設定 › プライバシーとセキュリティ の「このまま開く」から許可してください。\n'
+          } > "$notes_file"
+
+          gh_args=(
+            "$TAG"
+            "build/Grove-${VERSION}.pkg"
+            "build/Grove-${VERSION}.pkg.sha256"
+            --title "Grove $TAG"
+            --notes-file "$notes_file"
+          )
+          # タグに - を含む場合（例: v0.2.1-rc.1）はプレリリースとして公開する
+          if [[ "$TAG" == *-* ]]; then
+            gh_args+=(--prerelease)
+          fi
+          gh release create "${gh_args[@]}"
+
+      - name: Delete temporary keychain
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ -n "${GROVE_KEYCHAIN_PATH:-}" && -f "$GROVE_KEYCHAIN_PATH" ]]; then
+            security delete-keychain "$GROVE_KEYCHAIN_PATH"
+          fi

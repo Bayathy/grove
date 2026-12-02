@@ -17,10 +17,18 @@ if [[ -z "$VERSION" ]]; then
 fi
 BUILD_NUMBER="$(git rev-list --count HEAD)"
 
-# 署名 ID は環境変数で差し替えられる。既定はアドホック署名。
-# アドホック署名はビルドごとに署名が変わるため、再ビルド後は許可を付け直す必要がある。
-# 開発用証明書があれば GROVE_SIGN_IDENTITY="Apple Development: ..." を指定すると許可が保たれる。
-IDENTITY="${GROVE_SIGN_IDENTITY:--}"
+# 署名 ID は環境変数で差し替えられる。未指定なら共有の自己署名証明書「Grove Self-Signed」を
+# 使い、ローカルと CI で同じ署名を保って更新時の許可リセットを防ぐ。
+# 証明書がまだなければアドホック署名に落とし、再ビルドのたびに許可がリセットされる旨を警告する。
+DEFAULT_SIGN_IDENTITY="Grove Self-Signed"
+if [[ -n "${GROVE_SIGN_IDENTITY:-}" ]]; then
+    IDENTITY="$GROVE_SIGN_IDENTITY"
+elif security find-certificate -c "$DEFAULT_SIGN_IDENTITY" >/dev/null 2>&1; then
+    IDENTITY="$DEFAULT_SIGN_IDENTITY"
+else
+    IDENTITY="-"
+    echo "warning: 証明書 \"$DEFAULT_SIGN_IDENTITY\" が見つからないためアドホック署名を使います。再ビルドするたびに画面収録・アクセシビリティの許可がリセットされます（./scripts/create-signing-cert.sh で作成できます）。" >&2
+fi
 
 # apps.tsv から対象アプリを集める。不正なターゲット名はビルド前に弾く。
 products=()
