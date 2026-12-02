@@ -25,12 +25,7 @@ struct ClipSettingsView: View {
                     Button("アクセシビリティを許可…") { requestAccessibility() }
                 }
             }
-            LabeledContent("履歴パネル") {
-                Text(HotKeyCenter.Shortcut.clipboard.display)
-                    .font(.body.monospaced())
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
-            }
+            HotKeyRecorder(action: .clipboard)
             LabeledContent("履歴") {
                 Button("ピン留め以外を消去…", role: .destructive) { confirmClear = true }
             }

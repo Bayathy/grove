@@ -27,11 +27,11 @@ final class AppModel {
 
     func registerHotKeys() {
         let center = HotKeyCenter.shared
-        center.register(.captureArea) { [weak self] in self?.captureArea() }
-        center.register(.captureWindow) { [weak self] in self?.captureWindow() }
-        center.register(.captureFullscreen) { [weak self] in self?.captureFullscreen() }
-        center.register(.captureText) { [weak self] in self?.captureText() }
-        center.register(.recordArea) { [weak self] in self?.toggleRecording() }
+        center.bind(.captureArea) { [weak self] in self?.captureArea() }
+        center.bind(.captureWindow) { [weak self] in self?.captureWindow() }
+        center.bind(.captureFullscreen) { [weak self] in self?.captureFullscreen() }
+        center.bind(.captureText) { [weak self] in self?.captureText() }
+        center.bind(.recordArea) { [weak self] in self?.toggleRecording() }
     }
 
     // MARK: - Screenshot

@@ -86,24 +86,9 @@ private struct RecordingSettings: View {
 }
 
 private struct ShortcutSettings: View {
-    private let rows: [(String, HotKeyCenter.Shortcut)] = [
-        ("範囲をキャプチャ", .captureArea),
-        ("ウィンドウをキャプチャ", .captureWindow),
-        ("全画面をキャプチャ", .captureFullscreen),
-        ("テキストを読み取る", .captureText),
-        ("録画の開始・停止", .recordArea),
-    ]
-
     var body: some View {
         Form {
-            ForEach(rows, id: \.0) { title, shortcut in
-                LabeledContent(title) {
-                    Text(shortcut.display)
-                        .font(.body.monospaced())
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
-                }
-            }
+            ForEach(HotKeyAction.captureActions) { HotKeyRecorder(action: $0) }
         }
         .formStyle(.grouped)
     }

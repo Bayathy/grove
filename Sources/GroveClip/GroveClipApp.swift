@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         #endif
-        HotKeyCenter.shared.register(.clipboard) { [weak self] in self?.panel.toggle() }
+        HotKeyCenter.shared.bind(.clipboard) { [weak self] in self?.panel.toggle() }
         store.start()
     }
 }
@@ -51,7 +51,7 @@ private struct MenuContent: View {
 
     var body: some View {
         Button("クリップボード履歴") { panel.show() }
-            .keyboardShortcut("v", modifiers: [.option, .shift])
+            .keyboardShortcut(HotKeyCenter.shared.key(for: .clipboard)?.keyboardShortcut)
         Divider()
         Button("設定…") {
             NSApp.activate()
@@ -63,8 +63,8 @@ private struct MenuContent: View {
     }
 }
 
-extension HotKeyCenter.Shortcut {
-    static let clipboard = Self(keyCode: kVK_ANSI_V, modifiers: [.option, .shift], display: "⌥⇧V")
+extension HotKeyAction {
+    static let clipboard = Self(id: "clipboard", title: "クリップボード履歴", defaultKey: HotKey(keyCode: kVK_ANSI_V, modifiers: [.control, .option]))
 }
 
 extension LegacyMigration.Rules {

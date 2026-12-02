@@ -1,10 +1,13 @@
 import Carbon.HIToolbox
 import GroveKit
 
-extension HotKeyCenter.Shortcut {
-    static let captureText = Self(keyCode: kVK_ANSI_2, modifiers: [.option, .shift], display: "⌥⇧2")
-    static let captureFullscreen = Self(keyCode: kVK_ANSI_3, modifiers: [.option, .shift], display: "⌥⇧3")
-    static let captureArea = Self(keyCode: kVK_ANSI_4, modifiers: [.option, .shift], display: "⌥⇧4")
-    static let captureWindow = Self(keyCode: kVK_ANSI_5, modifiers: [.option, .shift], display: "⌥⇧5")
-    static let recordArea = Self(keyCode: kVK_ANSI_6, modifiers: [.option, .shift], display: "⌥⇧6")
+/// Grove Capture のショートカット。既定は ⌃⌥ + 頭文字で、設定画面から変えられる。
+extension HotKeyAction {
+    static let captureArea = Self(id: "captureArea", title: "範囲をキャプチャ", defaultKey: HotKey(keyCode: kVK_ANSI_A, modifiers: [.control, .option]))
+    static let captureWindow = Self(id: "captureWindow", title: "ウィンドウをキャプチャ", defaultKey: HotKey(keyCode: kVK_ANSI_W, modifiers: [.control, .option]))
+    static let captureFullscreen = Self(id: "captureFullscreen", title: "全画面をキャプチャ", defaultKey: HotKey(keyCode: kVK_ANSI_F, modifiers: [.control, .option]))
+    static let captureText = Self(id: "captureText", title: "テキストを読み取る", defaultKey: HotKey(keyCode: kVK_ANSI_T, modifiers: [.control, .option]))
+    static let recordArea = Self(id: "recordArea", title: "録画の開始・停止", defaultKey: HotKey(keyCode: kVK_ANSI_R, modifiers: [.control, .option]))
+
+    static let captureActions: [Self] = [.captureArea, .captureWindow, .captureFullscreen, .captureText, .recordArea]
 }

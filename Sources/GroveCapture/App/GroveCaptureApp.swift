@@ -86,29 +86,30 @@ private struct MenuBarLabel: View {
 
 private struct MenuContent: View {
     let app: AppModel
+    private let hotKeys = HotKeyCenter.shared
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         if case .recording = app.recordingState {
             Button("録画を停止") { app.stopRecording() }
-                .keyboardShortcut("6", modifiers: [.option, .shift])
+                .keyboardShortcut(hotKeys.key(for: .recordArea)?.keyboardShortcut)
             Divider()
         }
 
         Button("範囲をキャプチャ") { app.captureArea() }
-            .keyboardShortcut("4", modifiers: [.option, .shift])
+            .keyboardShortcut(hotKeys.key(for: .captureArea)?.keyboardShortcut)
         Button("ウィンドウをキャプチャ") { app.captureWindow() }
-            .keyboardShortcut("5", modifiers: [.option, .shift])
+            .keyboardShortcut(hotKeys.key(for: .captureWindow)?.keyboardShortcut)
         Button("全画面をキャプチャ") { app.captureFullscreen() }
-            .keyboardShortcut("3", modifiers: [.option, .shift])
+            .keyboardShortcut(hotKeys.key(for: .captureFullscreen)?.keyboardShortcut)
         Button("テキストを読み取る") { app.captureText() }
-            .keyboardShortcut("2", modifiers: [.option, .shift])
+            .keyboardShortcut(hotKeys.key(for: .captureText)?.keyboardShortcut)
 
         Divider()
 
         if app.recordingState == .idle {
             Button("画面を録画") { app.toggleRecording() }
-                .keyboardShortcut("6", modifiers: [.option, .shift])
+                .keyboardShortcut(hotKeys.key(for: .recordArea)?.keyboardShortcut)
         }
 
         Divider()
