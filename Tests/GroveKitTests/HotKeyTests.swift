@@ -8,11 +8,11 @@ import Testing
     private let action = HotKeyAction(id: "test", title: "テスト", defaultKey: HotKey(keyCode: kVK_ANSI_A, modifiers: [.control, .option]))
 
     /// テスト専用のドメイン。実機のアプリの設定には触れない。
-    private func withDefaults(_ body: (UserDefaults) throws -> Void) rethrows {
-        let name = "test.grove.hotkey.\(UUID().uuidString)"
+    private func withDefaults(_ body: (UserDefaults) async throws -> Void) async rethrows {
+        let name = "test.grove.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
-        try body(defaults)
+        try await body(defaults)
     }
 
     @Test func displayOrdersModifiersLikeApple() {
@@ -34,32 +34,209 @@ import Testing
         #expect(!HotKey(keyCode: kVK_ANSI_A, modifiers: []).isValid)
     }
 
-    @Test func usesDefaultWhenNothingStored() {
-        withDefaults { defaults in
-            #expect(HotKeyCenter.storedKey(for: action, in: defaults) == action.defaultKey)
+    @Test func storageKeyFormatIncludesBundleIDAndActionID() async {
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+            let key = HotKey(keyCode: kVK_ANSI_S, modifiers: [.control, .option])
+
+            #expect(HotKeyStore.storageKey(for: .captureArea, in: .capture) == "hotKey.dev.local.grovecapture.captureArea")
+            #expect(HotKeyStore.storageKey(for: .clipboard, in: .clip) == "hotKey.dev.local.groveclip.clipboard")
+
+            store.setKey(key, for: .captureArea, in: .capture)
+            #expect(defaults.string(forKey: "hotKey.dev.local.grovecapture.captureArea") != nil)
+            #expect(defaults.object(forKey: "hotKey.captureArea") == nil)
         }
     }
 
-    @Test func storesAndRestoresKey() {
-        withDefaults { defaults in
+    @Test func usesDefaultWhenNothingStored() async {
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+            #expect(store.key(for: action, in: .capture) == action.defaultKey)
+        }
+    }
+
+    @Test func storesAndRestoresKey() async {
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
             let key = HotKey(keyCode: kVK_ANSI_S, modifiers: [.command, .shift])
-            HotKeyCenter.store(key, for: action, in: defaults)
-            #expect(HotKeyCenter.storedKey(for: action, in: defaults) == key)
+            store.setKey(key, for: action, in: .capture)
+            #expect(store.key(for: action, in: .capture) == key)
         }
     }
 
-    @Test func storesDisabledState() {
-        withDefaults { defaults in
-            HotKeyCenter.store(nil, for: action, in: defaults)
-            #expect(HotKeyCenter.storedKey(for: action, in: defaults) == nil)
+    @Test func storesDisabledState() async {
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+            store.setKey(nil, for: action, in: .capture)
+            #expect(defaults.string(forKey: HotKeyStore.storageKey(for: action, in: .capture)) == HotKeyStore.disabledMarker)
+            #expect(store.key(for: action, in: .capture) == nil)
         }
     }
 
-    @Test func fallsBackToDefaultOnBrokenValue() {
-        withDefaults { defaults in
-            defaults.set("{broken", forKey: HotKeyCenter.defaultsKey(action))
-            #expect(HotKeyCenter.storedKey(for: action, in: defaults) == action.defaultKey)
+    @Test func fallsBackToDefaultOnBrokenValue() async {
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+            defaults.set("{broken", forKey: HotKeyStore.storageKey(for: action, in: .capture))
+            #expect(store.key(for: action, in: .capture) == action.defaultKey)
         }
+    }
+
+    @Test func detectsCrossToolAndSameToolConflicts() async {
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+
+            // Capture が Clip の既定キー ⌃⌥V を選ぼうとすると、Clip との衝突を返す
+            let cross = store.conflict(for: HotKeyAction.clipboard.defaultKey, excluding: .captureArea, in: .capture)
+            #expect(cross?.tool == .clip)
+            #expect(cross?.action == .clipboard)
+
+            // 同じツール内の他操作との衝突も検出する
+            let same = store.conflict(for: HotKeyAction.captureWindow.defaultKey, excluding: .captureArea, in: .capture)
+            #expect(same?.tool == .capture)
+            #expect(same?.action == .captureWindow)
+
+            // 自分自身のキーは衝突とみなさない
+            let own = store.conflict(for: HotKeyAction.captureArea.defaultKey, excluding: .captureArea, in: .capture)
+            #expect(own == nil)
+
+            // Clip 側でキーを変えると衝突先も追随する
+            let customKey = HotKey(keyCode: kVK_ANSI_K, modifiers: [.control, .option])
+            store.setKey(customKey, for: .clipboard, in: .clip)
+            #expect(store.conflict(for: HotKeyAction.clipboard.defaultKey, excluding: .captureArea, in: .capture) == nil)
+            let updated = store.conflict(for: customKey, excluding: .captureArea, in: .capture)
+            #expect(updated?.tool == .clip)
+            #expect(updated?.action == .clipboard)
+        }
+    }
+
+    @Test func disabledKeysNeverConflict() async {
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+
+            store.setKey(nil, for: .clipboard, in: .clip)
+            #expect(store.conflict(for: HotKeyAction.clipboard.defaultKey, excluding: .captureArea, in: .capture) == nil)
+
+            store.setKey(nil, for: .captureWindow, in: .capture)
+            #expect(store.conflict(for: HotKeyAction.captureWindow.defaultKey, excluding: .captureArea, in: .capture) == nil)
+        }
+    }
+
+    @Test func resetToDefaultDetectsCrossToolConflict() async {
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+
+            store.setKey(nil, for: .captureArea, in: .capture)
+            store.setKey(HotKeyAction.captureArea.defaultKey, for: .clipboard, in: .clip)
+
+            let blocked = store.resetToDefault(.captureArea, in: .capture)
+            #expect(blocked?.tool == .clip)
+            #expect(blocked?.action == .clipboard)
+            // 衝突している間は無効のまま残る
+            #expect(store.key(for: .captureArea, in: .capture) == nil)
+
+            store.setKey(nil, for: .clipboard, in: .clip)
+            #expect(store.resetToDefault(.captureArea, in: .capture) == nil)
+            #expect(store.key(for: .captureArea, in: .capture) == HotKeyAction.captureArea.defaultKey)
+        }
+    }
+
+    @Test func migrationCopiesOnceDoesNotOverwriteAndIsIdempotent() async throws {
+        try await withDefaults { shared in
+            try await withDefaults { legacy in
+                let store = HotKeyStore(defaults: shared, notificationName: nil)
+
+                let areaKey = HotKey(keyCode: kVK_ANSI_1, modifiers: [.control, .option])
+                let legacyFullKey = HotKey(keyCode: kVK_ANSI_2, modifiers: [.control, .option])
+                let sharedFullKey = HotKey(keyCode: kVK_ANSI_3, modifiers: [.control, .option])
+
+                legacy.set(String(data: try JSONEncoder().encode(areaKey), encoding: .utf8), forKey: "hotKey.captureArea")
+                legacy.set(HotKeyStore.disabledMarker, forKey: "hotKey.captureWindow")
+                legacy.set(String(data: try JSONEncoder().encode(legacyFullKey), encoding: .utf8), forKey: "hotKey.captureFullscreen")
+
+                // 共有スイート側にすでに保存済みの操作は上書きしない
+                store.setKey(sharedFullKey, for: .captureFullscreen, in: .capture)
+
+                store.migrateIfNeeded(from: legacy, for: .capture)
+
+                #expect(legacy.bool(forKey: HotKeyStore.migrationDoneKey))
+                #expect(store.key(for: .captureArea, in: .capture) == areaKey)
+                #expect(store.key(for: .captureWindow, in: .capture) == nil)
+                #expect(store.key(for: .captureFullscreen, in: .capture) == sharedFullKey)
+                #expect(store.key(for: .captureText, in: .capture) == HotKeyAction.captureText.defaultKey)
+
+                // 共有側を既定に戻してからもう一度移行を呼んでも、旧値が復活しない（冪等）
+                #expect(store.resetToDefault(.captureArea, in: .capture) == nil)
+                store.migrateIfNeeded(from: legacy, for: .capture)
+                #expect(store.key(for: .captureArea, in: .capture) == HotKeyAction.captureArea.defaultKey)
+            }
+        }
+    }
+
+    @Test func hotKeyCenterPerformRunsBoundHandlerAndIgnoresUnknown() async {
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+            let center = HotKeyCenter(
+                store: store,
+                tool: .capture,
+                legacyDefaults: nil,
+                notificationName: nil,
+                registerOverride: { _, _ in true }
+            )
+
+            var count = 0
+            center.bind(.captureArea) { count += 1 }
+
+            #expect(center.perform(actionID: HotKeyAction.captureArea.id))
+            #expect(count == 1)
+            #expect(!center.perform(actionID: "unknownAction"))
+            #expect(count == 1)
+        }
+    }
+
+    @Test func hotKeyCenterReloadsOnDistributedNotification() async throws {
+        await withDefaults { defaults in
+            let notification = Notification.Name("test.grove.hotKeysChanged.\(UUID().uuidString)")
+            let store = HotKeyStore(defaults: defaults, notificationName: notification)
+            let center = HotKeyCenter(
+                store: store,
+                tool: .capture,
+                legacyDefaults: nil,
+                notificationName: notification,
+                registerOverride: { _, _ in true }
+            )
+            center.bind(.captureArea) {}
+
+            let revisionBefore = center.revision
+            let externalBefore = center.externalChangeCount
+
+            // 別アプリが共有スイートを書き換えた状況を再現する
+            let customKey = HotKey(keyCode: kVK_ANSI_K, modifiers: [.control, .option])
+            store.setKey(customKey, for: .captureArea, in: .capture)
+
+            for _ in 0..<50 {
+                if center.externalChangeCount > externalBefore { break }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+
+            #expect(center.externalChangeCount > externalBefore)
+            #expect(center.revision > revisionBefore)
+            #expect(center.key(for: .captureArea) == customKey)
+        }
+    }
+
+    @Test func recorderConflictMessagesNameOtherAppOnlyWhenDifferentTool() {
+        let sameMsg = HotKeyRecorder.conflictMessage(for: (.capture, .captureWindow), currentTool: .capture)
+        #expect(sameMsg == "「ウィンドウをキャプチャ」と同じキーです")
+
+        let crossMsg = HotKeyRecorder.conflictMessage(for: (.clip, .clipboard), currentTool: .capture)
+        #expect(crossMsg == "Grove Clip の「クリップボード履歴」と同じキーです")
+
+        let defaultKey = HotKeyAction.captureArea.defaultKey
+        let sameReset = HotKeyRecorder.resetConflictMessage(defaultKey: defaultKey, conflict: (.capture, .captureWindow), currentTool: .capture)
+        #expect(sameReset == "既定の \(defaultKey.display) は「ウィンドウをキャプチャ」が使っています")
+
+        let crossReset = HotKeyRecorder.resetConflictMessage(defaultKey: defaultKey, conflict: (.clip, .clipboard), currentTool: .capture)
+        #expect(crossReset == "既定の \(defaultKey.display) は Grove Clip の「クリップボード履歴」が使っています")
     }
 
     @Test func letterKeyHasMenuShortcut() {

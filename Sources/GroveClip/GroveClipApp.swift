@@ -1,5 +1,5 @@
 import AppKit
-import Carbon.HIToolbox
+import ApplicationServices
 import GroveKit
 import SwiftUI
 
@@ -23,6 +23,9 @@ struct GroveClipApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store: ClipboardStore
     let panel: ClipboardPanelController
+    private var statusPublisher: ToolStatusPublisher?
+    private var isLaunched = false
+    private var pendingURLs: [URL] = []
 
     override init() {
         // 履歴を読む前に、旧名 BetterSS のクリップボード履歴を移しておく
@@ -41,7 +44,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
         HotKeyCenter.shared.bind(.clipboard) { [weak self] in self?.panel.toggle() }
+        let publisher = ToolStatusPublisher {
+            ["accessibility": AXIsProcessTrusted()]
+        }
+        statusPublisher = publisher
+        publisher.start()
         store.start()
+        isLaunched = true
+        if !pendingURLs.isEmpty {
+            let urls = pendingURLs
+            pendingURLs.removeAll()
+            handleURLs(urls)
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        // 未起動のまま URL スキームで起こされた場合、起動完了前に届くことがあるため保留して後で実行する
+        if isLaunched {
+            handleURLs(urls)
+        } else {
+            pendingURLs.append(contentsOf: urls)
+        }
+    }
+
+    private func handleURLs(_ urls: [URL]) {
+        for url in urls {
+            if let actionID = GroveTool.clip.actionID(from: url) {
+                HotKeyCenter.shared.perform(actionID: actionID)
+            }
+        }
     }
 }
 
@@ -61,10 +92,6 @@ private struct MenuContent: View {
         Button("Grove Clip を終了") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
-}
-
-extension HotKeyAction {
-    static let clipboard = Self(id: "clipboard", title: "クリップボード履歴", defaultKey: HotKey(keyCode: kVK_ANSI_V, modifiers: [.control, .option]))
 }
 
 extension LegacyMigration.Rules {

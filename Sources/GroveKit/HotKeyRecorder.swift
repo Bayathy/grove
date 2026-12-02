@@ -36,7 +36,7 @@ public struct HotKeyRecorder: View {
                     .help("既定に戻す（\(action.defaultKey.display)）")
                     .disabled(currentKey == action.defaultKey)
                 }
-                if let note {
+                if let note = note(for: currentKey) {
                     Text(note)
                         .font(.caption)
                         .foregroundStyle(.red)
@@ -44,6 +44,9 @@ public struct HotKeyRecorder: View {
             }
         } label: {
             Text(action.title)
+        }
+        .onChange(of: center.externalChangeCount) {
+            message = nil
         }
         .onDisappear {
             if isRecording { center.stopRecording() }
@@ -55,8 +58,12 @@ public struct HotKeyRecorder: View {
         return key?.display ?? "なし"
     }
 
-    private var note: String? {
+    private func note(for currentKey: HotKey?) -> String? {
         if let message { return message }
+        // 移行直後や他アプリ側からの変更で、保存済みのキー自体が衝突している状態も即座に見せる
+        if let currentKey, let other = center.conflict(for: currentKey, excluding: action) {
+            return Self.conflictMessage(for: other, currentTool: center.tool)
+        }
         if center.failedActionIDs.contains(action.id) { return "登録できませんでした" }
         return nil
     }
@@ -73,7 +80,7 @@ public struct HotKeyRecorder: View {
     private func resetToDefault() {
         message = nil
         if let other = center.resetToDefault(action) {
-            message = "既定の \(action.defaultKey.display) は「\(other.title)」が使っています"
+            message = Self.resetConflictMessage(defaultKey: action.defaultKey, conflict: other, currentTool: center.tool)
         }
     }
 
@@ -99,11 +106,29 @@ public struct HotKeyRecorder: View {
             return
         }
         if let other = center.conflict(for: key, excluding: action) {
-            message = "「\(other.title)」と同じキーです"
+            message = Self.conflictMessage(for: other, currentTool: center.tool)
             return
         }
         message = nil
         center.stopRecording()
         center.setKey(key, for: action)
+    }
+
+    static func conflictMessage(for conflict: (tool: GroveTool, action: HotKeyAction), currentTool: GroveTool?) -> String {
+        if conflict.tool == currentTool {
+            return "「\(conflict.action.title)」と同じキーです"
+        }
+        return "\(conflict.tool.displayName) の「\(conflict.action.title)」と同じキーです"
+    }
+
+    static func resetConflictMessage(
+        defaultKey: HotKey,
+        conflict: (tool: GroveTool, action: HotKeyAction),
+        currentTool: GroveTool?
+    ) -> String {
+        if conflict.tool == currentTool {
+            return "既定の \(defaultKey.display) は「\(conflict.action.title)」が使っています"
+        }
+        return "既定の \(defaultKey.display) は \(conflict.tool.displayName) の「\(conflict.action.title)」が使っています"
     }
 }

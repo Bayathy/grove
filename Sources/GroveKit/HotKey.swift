@@ -142,3 +142,15 @@ public struct HotKeyAction: Identifiable, Hashable, Sendable {
         self.defaultKey = defaultKey
     }
 }
+
+/// 各ツールの操作定義。他アプリとの衝突検出やダッシュボードからの呼び出しのため GroveKit に集約する。
+/// 既定は ⌃⌥ + 頭文字で、設定画面から変えられる。
+public extension HotKeyAction {
+    static let captureArea = Self(id: "captureArea", title: "範囲をキャプチャ", defaultKey: HotKey(keyCode: kVK_ANSI_A, modifiers: [.control, .option]))
+    static let captureWindow = Self(id: "captureWindow", title: "ウィンドウをキャプチャ", defaultKey: HotKey(keyCode: kVK_ANSI_W, modifiers: [.control, .option]))
+    static let captureFullscreen = Self(id: "captureFullscreen", title: "全画面をキャプチャ", defaultKey: HotKey(keyCode: kVK_ANSI_F, modifiers: [.control, .option]))
+    static let captureText = Self(id: "captureText", title: "テキストを読み取る", defaultKey: HotKey(keyCode: kVK_ANSI_T, modifiers: [.control, .option]))
+    static let recordArea = Self(id: "recordArea", title: "録画の開始・停止", defaultKey: HotKey(keyCode: kVK_ANSI_R, modifiers: [.control, .option]))
+
+    static let clipboard = Self(id: "clipboard", title: "クリップボード履歴", defaultKey: HotKey(keyCode: kVK_ANSI_V, modifiers: [.control, .option]))
+}

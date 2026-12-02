@@ -88,7 +88,7 @@ private struct RecordingSettings: View {
 private struct ShortcutSettings: View {
     var body: some View {
         Form {
-            ForEach(HotKeyAction.captureActions) { HotKeyRecorder(action: $0) }
+            ForEach(GroveTool.capture.actions) { HotKeyRecorder(action: $0) }
         }
         .formStyle(.grouped)
     }

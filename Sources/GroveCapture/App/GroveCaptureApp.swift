@@ -24,6 +24,9 @@ struct GroveCaptureApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let app: AppModel
+    private var statusPublisher: ToolStatusPublisher?
+    private var isLaunched = false
+    private var pendingURLs: [URL] = []
 
     override init() {
         // 設定や履歴を読む前に、旧名 BetterSS のデータを移しておく
@@ -36,6 +39,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Preferences.registerDefaults()
         NSApp.setActivationPolicy(.accessory)
         app.registerHotKeys()
+        let publisher = ToolStatusPublisher {
+            ["screenRecording": CGPreflightScreenCaptureAccess()]
+        }
+        statusPublisher = publisher
+        publisher.start()
+        isLaunched = true
+        if !pendingURLs.isEmpty {
+            let urls = pendingURLs
+            pendingURLs.removeAll()
+            handleURLs(urls)
+        }
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if let path = env["GROVE_CAPTURE_OVERLAY_SELFTEST"] {
@@ -44,6 +58,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openDemo(path)
         }
         #endif
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        // 未起動のまま URL スキームで起こされた場合、起動完了前に届くことがあるため保留して後で実行する
+        if isLaunched {
+            handleURLs(urls)
+        } else {
+            pendingURLs.append(contentsOf: urls)
+        }
+    }
+
+    private func handleURLs(_ urls: [URL]) {
+        for url in urls {
+            if let actionID = GroveTool.capture.actionID(from: url) {
+                HotKeyCenter.shared.perform(actionID: actionID)
+            }
+        }
     }
 
     #if DEBUG

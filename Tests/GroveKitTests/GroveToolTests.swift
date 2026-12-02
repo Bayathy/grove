@@ -10,11 +10,32 @@ import Testing
         .deletingLastPathComponent() // Tests
         .deletingLastPathComponent() // repo root
 
+    private struct TSVRow: Equatable {
+        let executable: String
+        let displayName: String
+        let bundleID: String
+        let shortName: String
+
+        init(_ tool: GroveTool) {
+            executable = tool.executable
+            displayName = tool.displayName
+            bundleID = tool.bundleID
+            shortName = tool.shortName
+        }
+
+        init(executable: String, displayName: String, bundleID: String, shortName: String) {
+            self.executable = executable
+            self.displayName = displayName
+            self.bundleID = bundleID
+            self.shortName = shortName
+        }
+    }
+
     @Test func matchesAppsTSV() throws {
         let url = Self.repoRoot.appendingPathComponent("apps.tsv")
         let content = try String(contentsOf: url, encoding: .utf8)
 
-        var tools: [GroveTool] = []
+        var rows: [TSVRow] = []
         var executables: Set<String> = []
         var bundleIDs: Set<String> = []
         var shortNames: Set<String> = []
@@ -39,10 +60,47 @@ import Testing
             #expect(bundleIDs.insert(bundleID).inserted, "Bundle ID が重複している: \(bundleID)")
             #expect(shortNames.insert(shortName).inserted, "短縮名が重複している: \(shortName)")
 
-            tools.append(GroveTool(executable: executable, displayName: displayName, bundleID: bundleID))
+            rows.append(TSVRow(executable: executable, displayName: displayName, bundleID: bundleID, shortName: shortName))
         }
 
-        #expect(!tools.isEmpty)
-        #expect(GroveTool.all == tools)
+        #expect(!rows.isEmpty)
+        #expect(GroveTool.all.map(TSVRow.init) == rows)
+    }
+
+    @Test func derivesURLSchemesAndCurrentIsNilInTests() {
+        #expect(GroveTool.capture.urlScheme == "grove-capture")
+        #expect(GroveTool.clip.urlScheme == "grove-clip")
+        #expect(GroveTool.current == nil)
+        #expect(GroveShared.suiteName == "dev.local.grove.shared")
+        #expect(!GroveShared.suiteName.hasPrefix("group."))
+    }
+
+    @Test func buildsAndParsesActionURLs() throws {
+        let url = try #require(GroveTool.capture.actionURL(for: HotKeyAction.captureArea.id))
+        #expect(url.absoluteString == "grove-capture://action/captureArea")
+        #expect(GroveTool.capture.actionID(from: url) == "captureArea")
+        #expect(GroveTool.clip.actionID(from: url) == nil)
+
+        // スキーム名は大文字小文字を区別しない
+        let upper = try #require(URL(string: "GROVE-CLIP://action/clipboard"))
+        #expect(GroveTool.clip.actionID(from: upper) == "clipboard")
+
+        #expect(GroveTool.capture.actionID(from: try #require(URL(string: "grove-capture://other/captureArea"))) == nil)
+        #expect(GroveTool.capture.actionID(from: try #require(URL(string: "grove-capture://action/"))) == nil)
+        #expect(GroveTool.capture.actionID(from: try #require(URL(string: "grove-capture://action/a/b"))) == nil)
+    }
+
+    @Test func defaultKeysAreUniqueAcrossAllTools() {
+        #expect(GroveTool.capture.actions == [.captureArea, .captureWindow, .captureFullscreen, .captureText, .recordArea])
+        #expect(GroveTool.clip.actions == [.clipboard])
+
+        var seenKeys: Set<HotKey> = []
+        for tool in GroveTool.all {
+            var seenIDs: Set<String> = []
+            for action in tool.actions {
+                #expect(seenIDs.insert(action.id).inserted, "操作 ID が重複している: \(tool.bundleID).\(action.id)")
+                #expect(seenKeys.insert(action.defaultKey).inserted, "既定のキーが重複している: \(action.id)")
+            }
+        }
     }
 }
