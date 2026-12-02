@@ -8,6 +8,7 @@ let package = Package(
         .executable(name: "GroveCapture", targets: ["GroveCapture"]),
         .executable(name: "GroveClip", targets: ["GroveClip"]),
         .executable(name: "GroveNote", targets: ["GroveNote"]),
+        .executable(name: "GroveSwitch", targets: ["GroveSwitch"]),
     ],
     targets: [
         // Grove の各アプリが共有する部品（ホットキー、画像の書き出し、旧データの移行、ログイン時に起動）。
@@ -16,11 +17,15 @@ let package = Package(
         .target(name: "GroveCaptureCore"),
         // UI に依存しないメモの保存・Markdown 装飾・編集ロジック。テスト対象。
         .target(name: "GroveNoteCore"),
+        // UI に依存しないウィンドウ一覧の並び替え・除外・スイッチャー状態遷移ロジック。テスト対象。
+        .target(name: "GroveSwitchCore"),
         .executableTarget(name: "GroveCapture", dependencies: ["GroveCaptureCore", "GroveKit"]),
         .executableTarget(name: "GroveClip", dependencies: ["GroveKit"]),
         .executableTarget(name: "GroveNote", dependencies: ["GroveNoteCore", "GroveKit"]),
+        .executableTarget(name: "GroveSwitch", dependencies: ["GroveSwitchCore", "GroveKit"]),
         .testTarget(name: "GroveCaptureCoreTests", dependencies: ["GroveCaptureCore"]),
         .testTarget(name: "GroveNoteCoreTests", dependencies: ["GroveNoteCore"]),
+        .testTarget(name: "GroveSwitchCoreTests", dependencies: ["GroveSwitchCore"]),
         .testTarget(name: "GroveKitTests", dependencies: ["GroveKit"]),
     ]
 )

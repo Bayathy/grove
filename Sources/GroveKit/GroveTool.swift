@@ -85,11 +85,20 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
         actions: [.noteToggle]
     )
 
+    public static let `switch` = GroveTool(
+        executable: "GroveSwitch",
+        displayName: "Grove Switch",
+        bundleID: "dev.local.groveswitch",
+        shortName: "switch",
+        actions: [.switchWindows]
+    )
+
     /// 全ツールの一覧。`apps.tsv` と同じ並びで保つ。
     public static let all: [GroveTool] = [
         .capture,
         .clip,
         .note,
+        .switch,
     ]
 }
 

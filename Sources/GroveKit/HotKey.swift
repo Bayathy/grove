@@ -153,4 +153,6 @@ public extension HotKeyAction {
     static let recordArea = Self(id: "recordArea", title: "録画の開始・停止", defaultKey: HotKey(keyCode: kVK_ANSI_R, modifiers: [.control, .option]))
 
     static let clipboard = Self(id: "clipboard", title: "クリップボード履歴", defaultKey: HotKey(keyCode: kVK_ANSI_V, modifiers: [.control, .option]))
+
+    static let switchWindows = Self(id: "switchWindows", title: "ウィンドウを切り替える", defaultKey: HotKey(keyCode: kVK_Tab, modifiers: [.option]))
 }

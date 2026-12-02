@@ -116,6 +116,12 @@ let icons: [Icon] = [
         p.line((36, 58), (55, 58), width: 6, Palette.bark, alpha: 0.85)
         p.circle(69, 25, 9, Palette.moss, alpha: 0.85)
     },
+    // Switch: 斜めに重なる Sky と Amber の 2 枚のカードと、選択を示す Moss の円
+    Icon(name: "grove-switch") { p in
+        p.roundRect(20, 24, 48, 36, r: 10, Palette.sky, alpha: 0.85)
+        p.roundRect(32, 40, 48, 36, r: 10, Palette.amber, alpha: 0.8)
+        p.circle(70, 30, 8, Palette.moss, alpha: 0.85)
+    },
 ]
 
 /// macOS の標準テンプレートに沿って 1 枚描く。size はピクセル。
