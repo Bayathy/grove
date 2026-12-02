@@ -55,17 +55,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !pendingURLs.isEmpty {
             let urls = pendingURLs
             pendingURLs.removeAll()
-            GroveTool.note.handleActionURLs(urls)
+            handleURLs(urls)
         }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
         // 未起動のまま URL スキームで起こされた場合、起動完了前に届くことがあるため保留して後で実行する
         if isLaunched {
-            GroveTool.note.handleActionURLs(urls)
+            handleURLs(urls)
         } else {
             pendingURLs.append(contentsOf: urls)
         }
+    }
+
+    private func handleURLs(_ urls: [URL]) {
+        GroveTool.note.handleActionURLs(urls, extraHandlers: [
+            ToolMenuAction.newNote.id: { [weak self] in self?.panel.createAndShow() },
+        ])
     }
 
     func applicationWillTerminate(_ notification: Notification) {

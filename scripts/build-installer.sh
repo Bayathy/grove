@@ -24,6 +24,11 @@ xml_escape() {
     printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'
 }
 
+# JavaScript の単一引用符リテラルに安全に埋め込めるよう特殊文字をエスケープする。
+js_escape() {
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g"
+}
+
 # 引数: スクリプトのディレクトリ名。共通処理を同じディレクトリに置いてから使う。
 scripts_dir() {
     local dir="$WORK/scripts/$1"
@@ -65,9 +70,11 @@ component() {
     mkdir -p "$root"
     cp -R "build/$name.app" "$root/"
     # 既定では同じ Bundle ID の .app が別の場所にあると、そちらを上書きしにいく（build/ の中など）。
-    # /Applications に必ず入るよう、再配置を切る。
+    # またローカルビルドなどで /Applications 側の CFBundleVersion が大きいと更新が飛ばされるため、
+    # 再配置とバージョン比較を両方切って常に /Applications へ上書きする。
     pkgbuild --analyze --root "$root" "$WORK/$product.plist" >/dev/null
     plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/$product.plist"
+    plutil -replace 0.BundleIsVersionChecked -bool NO "$WORK/$product.plist"
     sdir="$(app_scripts_dir "$short_name" "$bundle_id" "$product" "$name")"
     pkgbuild --quiet --root "$root" --component-plist "$WORK/$product.plist" \
         --identifier "$bundle_id.pkg" \
@@ -78,6 +85,7 @@ component() {
 app_outline=""
 app_choices=""
 app_pkg_refs=""
+app_js_paths=""
 esc_version="$(xml_escape "$VERSION")"
 
 while IFS=$'\t' read -r product name bundle_id short_name description || [[ -n "$product" ]]; do
@@ -89,13 +97,42 @@ while IFS=$'\t' read -r product name bundle_id short_name description || [[ -n "
     esc_bundle="$(xml_escape "$bundle_id")"
     esc_short="$(xml_escape "$short_name")"
     esc_desc="$(xml_escape "$description")"
+    js_app_path="$(js_escape "/Applications/$name.app")"
+    esc_start_selected="$(xml_escape "shouldSelectApp('$js_app_path')")"
 
     app_outline+="        <line choice=\"$esc_short\"/>"$'\n'
-    app_choices+="    <choice id=\"$esc_short\" title=\"$esc_name\" description=\"$esc_desc\">"$'\n'
+    app_choices+="    <choice id=\"$esc_short\" title=\"$esc_name\" description=\"$esc_desc\" start_selected=\"$esc_start_selected\">"$'\n'
     app_choices+="        <pkg-ref id=\"$esc_bundle.pkg\"/>"$'\n'
     app_choices+="    </choice>"$'\n'
     app_pkg_refs+="    <pkg-ref id=\"$esc_bundle.pkg\" version=\"$esc_version\">$esc_product.pkg</pkg-ref>"$'\n'
+    if [[ -n "$app_js_paths" ]]; then
+        app_js_paths+=","$'\n'
+    fi
+    app_js_paths+="            '$js_app_path'"
 done < apps.tsv
+
+# /Applications に導入済みのアプリだけ初期選択し、1 つも入っていない新規インストール時は全アプリを選ぶ。
+app_script="    <script><![CDATA["$'\n'
+app_script+="        var groveAppPaths = ["$'\n'
+app_script+="$app_js_paths"$'\n'
+app_script+="        ];"$'\n'
+app_script+=$'\n'
+app_script+="        function hasAnyInstalledGroveApp() {"$'\n'
+app_script+="            for (var i = 0; i < groveAppPaths.length; i++) {"$'\n'
+app_script+="                if (system.files.fileExistsAtPath(groveAppPaths[i])) {"$'\n'
+app_script+="                    return true;"$'\n'
+app_script+="                }"$'\n'
+app_script+="            }"$'\n'
+app_script+="            return false;"$'\n'
+app_script+="        }"$'\n'
+app_script+=$'\n'
+app_script+="        function shouldSelectApp(path) {"$'\n'
+app_script+="            if (system.files.fileExistsAtPath(path)) {"$'\n'
+app_script+="                return true;"$'\n'
+app_script+="            }"$'\n'
+app_script+="            return !hasAnyInstalledGroveApp();"$'\n'
+app_script+="        }"$'\n'
+app_script+="    ]]></script>"$'\n'
 
 for step in quit-betterss remove-betterss; do
     step_scripts="$(scripts_dir "$step")"
@@ -109,6 +146,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
         "@APP_OUTLINE@") printf '%s' "$app_outline" ;;
         "@APP_CHOICES@") printf '%s' "$app_choices" ;;
         "@APP_PKG_REFS@") printf '%s' "$app_pkg_refs" ;;
+        "@APP_SCRIPT@") printf '%s' "$app_script" ;;
         *) printf '%s\n' "${line//@VERSION@/$esc_version}" ;;
     esac
 done < installer/Distribution.xml > "$WORK/Distribution.xml"

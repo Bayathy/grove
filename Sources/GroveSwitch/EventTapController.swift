@@ -162,8 +162,8 @@ final class EventTapController {
             return false
         }
 
-        // 設定画面の HotKeyRecorder で新しいキーを記録している間はイベントを一切横取りしない
-        if HotKeyCenter.shared.recordingActionID != nil {
+        // 自アプリまたは他の Grove アプリが HotKeyRecorder で新しいキーを記録している間はイベントを一切横取りしない
+        if HotKeyCenter.shared.isAnyAppRecording {
             return false
         }
 

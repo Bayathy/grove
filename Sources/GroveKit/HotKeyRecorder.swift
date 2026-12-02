@@ -25,11 +25,17 @@ public final class HotKeyRecordingSession {
 
     public private(set) var activeTarget: Target?
 
+    /// 自アプリの HotKeyCenter が自分の記録セッション発の通知を区別するための識別子。
+    let sessionID = UUID().uuidString
+
+    @ObservationIgnored private let recordingNotificationName: Notification.Name?
     @ObservationIgnored private var monitor: Any?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var onStop: (() -> Void)?
 
-    public init() {}
+    public init(recordingNotificationName: Notification.Name? = GroveShared.hotKeyRecordingChangedNotification) {
+        self.recordingNotificationName = recordingNotificationName
+    }
 
     public func isRecording(_ target: Target) -> Bool {
         activeTarget == target
@@ -37,12 +43,15 @@ public final class HotKeyRecordingSession {
 
     /// 指定した操作のキー記録を始める。ほかの操作を記録中ならそちらを止める。
     /// アプリやウィンドウが前面から外れたら自動で記録を終了する。
+    /// 記録中は他アプリの Carbon ホットキーやイベントタップがキーを奪わないよう分散通知で知らせる。
     public func start(
         _ target: Target,
         onKeyDown: @escaping (NSEvent) -> Void,
         onStop: (() -> Void)? = nil
     ) {
-        stop()
+        // 同じセッション内で別の操作へ切り替えるときは、false を挟んで他アプリのホットキーが一瞬復活しないよう
+        // 既存の監視だけを片付けてから true を送り直す（30 秒の安全タイマーも延長される）。
+        tearDownMonitors()
         activeTarget = target
         self.onStop = onStop
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -55,18 +64,34 @@ public final class HotKeyRecordingSession {
                 MainActor.assumeIsolated { self?.stop() }
             })
         }
+        postRecordingChanged(true)
     }
 
     public func stop() {
         guard activeTarget != nil else { return }
+        tearDownMonitors()
+        activeTarget = nil
+        postRecordingChanged(false)
+        let callback = onStop
+        onStop = nil
+        callback?()
+    }
+
+    private func tearDownMonitors() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
-        activeTarget = nil
-        let callback = onStop
-        onStop = nil
-        callback?()
+    }
+
+    private func postRecordingChanged(_ isRecording: Bool) {
+        guard let recordingNotificationName else { return }
+        DistributedNotificationCenter.default().postNotificationName(
+            recordingNotificationName,
+            object: sessionID,
+            userInfo: ["recording": isRecording],
+            deliverImmediately: true
+        )
     }
 }
 

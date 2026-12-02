@@ -22,4 +22,5 @@
     <pkg-ref id="dev.local.grove.quit-betterss" version="@VERSION@">quit-betterss.pkg</pkg-ref>
     <pkg-ref id="dev.local.grove.remove-betterss" version="@VERSION@">remove-betterss.pkg</pkg-ref>
 @APP_PKG_REFS@
+@APP_SCRIPT@
 </installer-gui-script>

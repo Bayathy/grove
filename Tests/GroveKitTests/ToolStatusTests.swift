@@ -42,6 +42,7 @@ import Testing
                 tool: .capture,
                 legacyDefaults: nil,
                 notificationName: nil,
+                recordingNotificationName: nil,
                 registerOverride: { _, actionID in
                     !(shouldFailCaptureArea && actionID == HotKeyAction.captureArea.id)
                 }
@@ -93,6 +94,7 @@ import Testing
                 tool: .clip,
                 legacyDefaults: nil,
                 notificationName: nil,
+                recordingNotificationName: nil,
                 registerOverride: { _, _ in true }
             )
             let publisher = ToolStatusPublisher(

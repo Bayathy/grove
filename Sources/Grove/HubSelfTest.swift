@@ -27,7 +27,7 @@ enum HubSelfTest {
                 isRunning: true,
                 status: ToolStatus(
                     version: "0.2.0",
-                    permissions: ["screenRecording": true],
+                    permissions: ["screenRecording": true, "microphone": true],
                     failedActionIDs: []
                 )
             ),
@@ -144,8 +144,8 @@ enum HubSelfTest {
                 print("hub-selftest: menu-section=\(section.tool.displayName)")
                 for item in section.items {
                     let shortcut = item.key?.display ?? "なし"
-                    let url = item.tool.actionURL(for: item.action.id)?.absoluteString ?? ""
-                    print("hub-selftest:   item=\(item.action.title) shortcut=\(shortcut) url=\(url)")
+                    let url = item.tool.actionURL(for: item.actionID)?.absoluteString ?? ""
+                    print("hub-selftest:   item=\(item.title) shortcut=\(shortcut) url=\(url)")
                 }
             }
             print("hub-selftest: menu-footer=ダッシュボード…")

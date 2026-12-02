@@ -1,5 +1,22 @@
 import Foundation
 
+/// ショートカットを持たず、Grove のメニューや URL スキームから呼び出すツール固有の操作。
+public struct ToolMenuAction: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let title: String
+
+    public init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
+}
+
+public extension ToolMenuAction {
+    static let openImageFile = Self(id: "openImageFile", title: "画像を開いて編集…")
+    static let openCapturesFolder = Self(id: "openCapturesFolder", title: "キャプチャのフォルダを開く")
+    static let newNote = Self(id: "newNote", title: "新規メモ")
+}
+
 /// Grove スイートに含まれる各アプリの定義。
 /// リポジトリ直下の `apps.tsv` と同じ一覧を Swift 側にも持ち、単体テストで一致を確かめる。
 public struct GroveTool: Identifiable, Hashable, Sendable {
@@ -13,6 +30,8 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
     public let shortName: String
     /// このツールが提供するショートカット操作の一覧。
     public let actions: [HotKeyAction]
+    /// ショートカットを持たないメニュー専用操作の一覧。Grove のメニューでショートカット操作の後に並べる。
+    public let menuActions: [ToolMenuAction]
 
     public var id: String { bundleID }
     /// 他アプリやダッシュボードから操作を呼び出すための URL スキーム（例: "grove-capture"）。
@@ -23,13 +42,15 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
         displayName: String,
         bundleID: String,
         shortName: String,
-        actions: [HotKeyAction] = []
+        actions: [HotKeyAction] = [],
+        menuActions: [ToolMenuAction] = []
     ) {
         self.executable = executable
         self.displayName = displayName
         self.bundleID = bundleID
         self.shortName = shortName
         self.actions = actions
+        self.menuActions = menuActions
     }
 
     /// 各ツールの設定ウィンドウを開く予約済み URL アクション ID（`grove-<short>://action/settings`）。
@@ -80,7 +101,8 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
         displayName: "Grove Capture",
         bundleID: "dev.local.grovecapture",
         shortName: "capture",
-        actions: [.captureArea, .captureWindow, .captureFullscreen, .captureText, .recordArea]
+        actions: [.captureArea, .captureWindow, .captureFullscreen, .captureText, .recordArea],
+        menuActions: [.openImageFile, .openCapturesFolder]
     )
 
     public static let clip = GroveTool(
@@ -96,7 +118,8 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
         displayName: "Grove Note",
         bundleID: "dev.local.grovenote",
         shortName: "note",
-        actions: [.noteToggle]
+        actions: [.noteToggle],
+        menuActions: [.newNote]
     )
 
     public static let `switch` = GroveTool(

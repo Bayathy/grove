@@ -180,6 +180,7 @@ import Testing
                 tool: .capture,
                 legacyDefaults: nil,
                 notificationName: nil,
+                recordingNotificationName: nil,
                 registerOverride: { _, _ in true }
             )
 
@@ -202,6 +203,7 @@ import Testing
                 tool: .capture,
                 legacyDefaults: nil,
                 notificationName: notification,
+                recordingNotificationName: nil,
                 registerOverride: { _, _ in true }
             )
             center.bind(.captureArea) {}
@@ -221,6 +223,150 @@ import Testing
             #expect(center.externalChangeCount > externalBefore)
             #expect(center.revision > revisionBefore)
             #expect(center.key(for: .captureArea) == customKey)
+        }
+    }
+
+    @Test func externalRecordingSuspendsAndRestoresHotKeysViaDistributedNotification() async {
+        await withDefaults { defaults in
+            let recordingNotification = Notification.Name("test.grove.hotKeyRecordingChanged.\(UUID().uuidString)")
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+            var registeredIDs: Set<String> = []
+            let center = HotKeyCenter(
+                store: store,
+                tool: .clip,
+                legacyDefaults: nil,
+                notificationName: nil,
+                recordingNotificationName: recordingNotification,
+                registerOverride: { _, actionID in
+                    registeredIDs.insert(actionID)
+                    return true
+                },
+                unregisterAllOverride: {
+                    registeredIDs.removeAll()
+                }
+            )
+            center.bind(.clipboard) {}
+            #expect(registeredIDs == [HotKeyAction.clipboard.id])
+            #expect(!center.isAnyAppRecording)
+
+            // 別アプリ（例: Capture やダッシュボード）が記録を始めると Carbon ホットキーを外す
+            let remoteSession = HotKeyRecordingSession(recordingNotificationName: recordingNotification)
+            remoteSession.start(.init(tool: .capture, action: .captureArea), onKeyDown: { _ in })
+
+            for _ in 0..<50 {
+                if center.isExternalRecording { break }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+
+            #expect(center.isExternalRecording)
+            #expect(center.isAnyAppRecording)
+            #expect(registeredIDs.isEmpty)
+
+            // 記録が終わると自動で再登録する
+            remoteSession.stop()
+
+            for _ in 0..<50 {
+                if !center.isExternalRecording { break }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+
+            #expect(!center.isExternalRecording)
+            #expect(!center.isAnyAppRecording)
+            #expect(registeredIDs == [HotKeyAction.clipboard.id])
+        }
+    }
+
+    @Test func externalRecordingTimeoutReRegistersWithInjectedClock() async {
+        final class ScheduledTimeout {
+            let delay: TimeInterval
+            let action: @MainActor () -> Void
+            var cancelled = false
+
+            init(delay: TimeInterval, action: @escaping @MainActor () -> Void) {
+                self.delay = delay
+                self.action = action
+            }
+        }
+
+        await withDefaults { defaults in
+            let store = HotKeyStore(defaults: defaults, notificationName: nil)
+            var currentTime = Date(timeIntervalSince1970: 1_700_000_000)
+            var scheduled: [ScheduledTimeout] = []
+            var registeredIDs: Set<String> = []
+
+            let center = HotKeyCenter(
+                store: store,
+                tool: .clip,
+                legacyDefaults: nil,
+                notificationName: nil,
+                recordingNotificationName: nil,
+                externalRecordingTimeout: 30,
+                now: { currentTime },
+                scheduleTimeout: { delay, action in
+                    let entry = ScheduledTimeout(delay: delay, action: action)
+                    scheduled.append(entry)
+                    return { entry.cancelled = true }
+                },
+                registerOverride: { _, actionID in
+                    registeredIDs.insert(actionID)
+                    return true
+                },
+                unregisterAllOverride: {
+                    registeredIDs.removeAll()
+                }
+            )
+            center.bind(.clipboard) {}
+            #expect(registeredIDs == [HotKeyAction.clipboard.id])
+
+            // 記録開始を受けて解除し、30 秒の安全タイマーを張る
+            center.handleExternalRecordingChanged(isRecording: true)
+            #expect(registeredIDs.isEmpty)
+            #expect(center.isExternalRecording)
+            #expect(center.isAnyAppRecording)
+            #expect(scheduled.count == 1)
+            #expect(scheduled[0].delay == 30)
+
+            // 29 秒時点ではまだ期限前のため復帰しない
+            currentTime = currentTime.addingTimeInterval(29)
+            scheduled[0].action()
+            #expect(center.isExternalRecording)
+            #expect(center.isAnyAppRecording)
+            #expect(registeredIDs.isEmpty)
+
+            // 30 秒に達して終了通知が来なければ自動で再登録する（クラッシュ時の復帰）
+            currentTime = currentTime.addingTimeInterval(1)
+            scheduled[0].action()
+            #expect(!center.isExternalRecording)
+            #expect(!center.isAnyAppRecording)
+            #expect(registeredIDs == [HotKeyAction.clipboard.id])
+
+            // 続けて記録し直した場合は前のタイマーを取り消して期限を延長し、false 受信時はタイマーも止める
+            center.handleExternalRecordingChanged(isRecording: true)
+            #expect(scheduled.count == 2)
+            #expect(registeredIDs.isEmpty)
+
+            currentTime = currentTime.addingTimeInterval(20)
+            center.handleExternalRecordingChanged(isRecording: true)
+            #expect(scheduled.count == 3)
+            #expect(scheduled[1].cancelled)
+            #expect(!scheduled[2].cancelled)
+
+            currentTime = currentTime.addingTimeInterval(15)
+            #expect(center.isAnyAppRecording)
+            #expect(registeredIDs.isEmpty)
+
+            let revisionBeforeFalse = center.revision
+            center.handleExternalRecordingChanged(isRecording: false)
+            #expect(scheduled[2].cancelled)
+            #expect(!center.isExternalRecording)
+            #expect(!center.isAnyAppRecording)
+            #expect(registeredIDs == [HotKeyAction.clipboard.id])
+            #expect(center.revision == revisionBeforeFalse + 1)
+
+            // 終了後に古いコールバックが走っても余分な再読み込みを起こさない
+            currentTime = currentTime.addingTimeInterval(30)
+            scheduled[2].action()
+            #expect(center.revision == revisionBeforeFalse + 1)
         }
     }
 

@@ -6,6 +6,7 @@ import Foundation
 public enum GroveShared {
     public static let suiteName = "dev.local.grove.shared"
     public static let hotKeysChangedNotification = Notification.Name("dev.local.grove.hotKeysChanged")
+    public static let hotKeyRecordingChangedNotification = Notification.Name("dev.local.grove.hotKeyRecordingChanged")
     public static let statusChangedNotification = Notification.Name("dev.local.grove.statusChanged")
     public static let statusRequestNotification = Notification.Name("dev.local.grove.statusRequest")
 

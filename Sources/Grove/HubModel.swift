@@ -75,12 +75,14 @@ struct HubMenuSection: Identifiable {
     var id: String { tool.bundleID }
 }
 
-/// Grove メニューの 1 項目。
+/// Grove メニューの 1 項目（ショートカット操作・メニュー専用操作・設定のいずれも統一して表す）。
 struct HubMenuItem: Identifiable {
     let tool: GroveTool
-    let action: HotKeyAction
+    let actionID: String
+    let title: String
     let key: HotKey?
-    var id: String { "\(tool.bundleID).\(action.id)" }
+    let activatesTarget: Bool
+    var id: String { "\(tool.bundleID).\(actionID)" }
 }
 
 /// アップデート確認・導入の進行状態。
@@ -309,26 +311,45 @@ final class HubModel {
     }
 
     /// インストール済みツールを並べて、メニューバー表示とセルフテスト出力の両方に使うセクション一覧を返す。
+    /// 各ツールごとにショートカット操作、メニュー専用操作、設定の順で並べる。
     func menuSections() -> [HubMenuSection] {
         _ = hotKeyRevision
         return toolEntries.compactMap { entry in
             guard entry.isInstalled else { return nil }
-            let items = entry.tool.actions.map { action in
+            var items: [HubMenuItem] = entry.tool.actions.map { action in
                 HubMenuItem(
                     tool: entry.tool,
-                    action: action,
-                    key: hotKeyStore.key(for: action, in: entry.tool)
+                    actionID: action.id,
+                    title: action.title,
+                    key: hotKeyStore.key(for: action, in: entry.tool),
+                    activatesTarget: false
                 )
             }
+            items.append(contentsOf: entry.tool.menuActions.map { menuAction in
+                HubMenuItem(
+                    tool: entry.tool,
+                    actionID: menuAction.id,
+                    title: menuAction.title,
+                    key: nil,
+                    activatesTarget: false
+                )
+            })
+            items.append(HubMenuItem(
+                tool: entry.tool,
+                actionID: GroveTool.settingsActionID,
+                title: "設定…",
+                key: nil,
+                activatesTarget: true
+            ))
             return HubMenuSection(tool: entry.tool, items: items)
         }
     }
 
-    /// ツール操作を URL スキームで呼ぶ。Clip が前面アプリへ貼り付けられるよう `activates = false` で開く。
-    func invokeAction(_ action: HotKeyAction, of tool: GroveTool) {
-        guard !isSelfTest, let url = tool.actionURL(for: action.id) else { return }
+    /// ツール操作を URL スキームで呼ぶ。Clip や Note のように前面アプリを保ったまま動く操作は `activates = false` で開く。
+    func invokeMenuItem(_ item: HubMenuItem) {
+        guard !isSelfTest, let url = item.tool.actionURL(for: item.actionID) else { return }
         let config = NSWorkspace.OpenConfiguration()
-        config.activates = false
+        config.activates = item.activatesTarget
         NSWorkspace.shared.open(url, configuration: config, completionHandler: nil)
     }
 

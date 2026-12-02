@@ -47,8 +47,8 @@ private struct HubMenuContent: View {
         ForEach(sections) { section in
             Section(section.tool.displayName) {
                 ForEach(section.items) { item in
-                    Button(item.action.title) {
-                        model.invokeAction(item.action, of: item.tool)
+                    Button(item.title) {
+                        model.invokeMenuItem(item)
                     }
                     .keyboardShortcut(item.key?.keyboardShortcut)
                 }

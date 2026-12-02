@@ -98,15 +98,39 @@ import Testing
 
     @Test func defaultKeysAreUniqueAcrossAllTools() {
         #expect(GroveTool.capture.actions == [.captureArea, .captureWindow, .captureFullscreen, .captureText, .recordArea])
+        #expect(GroveTool.capture.menuActions == [.openImageFile, .openCapturesFolder])
         #expect(GroveTool.clip.actions == [.clipboard])
+        #expect(GroveTool.clip.menuActions.isEmpty)
+        #expect(GroveTool.note.actions == [.noteToggle])
+        #expect(GroveTool.note.menuActions == [.newNote])
+        #expect(GroveTool.switch.actions == [.switchWindows])
+        #expect(GroveTool.switch.menuActions.isEmpty)
 
         var seenKeys: Set<HotKey> = []
         for tool in GroveTool.all {
-            var seenIDs: Set<String> = []
+            var seenIDs: Set<String> = [GroveTool.settingsActionID]
             for action in tool.actions {
                 #expect(seenIDs.insert(action.id).inserted, "操作 ID が重複している: \(tool.bundleID).\(action.id)")
                 #expect(seenKeys.insert(action.defaultKey).inserted, "既定のキーが重複している: \(action.id)")
             }
+            for menuAction in tool.menuActions {
+                #expect(seenIDs.insert(menuAction.id).inserted, "メニュー操作 ID が重複または予約語と衝突している: \(tool.bundleID).\(menuAction.id)")
+            }
         }
+    }
+
+    @MainActor @Test func handleActionURLsDispatchesExtraHandlers() throws {
+        var openedImage = 0
+        var openedFolder = 0
+        let urls = [
+            try #require(GroveTool.capture.actionURL(for: ToolMenuAction.openImageFile.id)),
+            try #require(GroveTool.capture.actionURL(for: ToolMenuAction.openCapturesFolder.id)),
+        ]
+        GroveTool.capture.handleActionURLs(urls, extraHandlers: [
+            ToolMenuAction.openImageFile.id: { openedImage += 1 },
+            ToolMenuAction.openCapturesFolder.id: { openedFolder += 1 },
+        ])
+        #expect(openedImage == 1)
+        #expect(openedFolder == 1)
     }
 }

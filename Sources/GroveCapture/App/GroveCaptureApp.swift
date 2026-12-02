@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import GroveCaptureCore
 import GroveKit
 import SwiftUI
@@ -43,7 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         app.registerHotKeys()
         let publisher = ToolStatusPublisher {
-            ["screenRecording": CGPreflightScreenCaptureAccess()]
+            [
+                "screenRecording": CGPreflightScreenCaptureAccess(),
+                "microphone": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+            ]
         }
         statusPublisher = publisher
         publisher.start()
@@ -51,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !pendingURLs.isEmpty {
             let urls = pendingURLs
             pendingURLs.removeAll()
-            GroveTool.capture.handleActionURLs(urls)
+            handleURLs(urls)
         }
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
@@ -66,10 +70,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         // 未起動のまま URL スキームで起こされた場合、起動完了前に届くことがあるため保留して後で実行する
         if isLaunched {
-            GroveTool.capture.handleActionURLs(urls)
+            handleURLs(urls)
         } else {
             pendingURLs.append(contentsOf: urls)
         }
+    }
+
+    private func handleURLs(_ urls: [URL]) {
+        GroveTool.capture.handleActionURLs(urls, extraHandlers: [
+            ToolMenuAction.openImageFile.id: { [weak self] in self?.app.openImageFile() },
+            ToolMenuAction.openCapturesFolder.id: { [weak self] in self?.app.openCapturesFolder() },
+        ])
     }
 
     #if DEBUG

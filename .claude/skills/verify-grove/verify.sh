@@ -67,6 +67,45 @@ case "${1:-}" in
             || warn "clipboard recording is off in Grove Clip settings (shared with the installed app); clip self-test will record nothing"
         echo "running instances (installed copies are fine):"
         pgrep -lf "Grove\.app/Contents/MacOS/Grove|GroveCapture|GroveClip|GroveNote|GroveSwitch" || echo "  none"
+        # 全アプリ共有スイートが読めるかと、各ツールの状態エントリ（status.<bundleID> と updatedAt）を確認する。
+        shared_status_lines=""
+        if shared_err="$(defaults read dev.local.grove.shared 2>&1 >/dev/null)"; then
+            echo "shared suite (dev.local.grove.shared): readable"
+            shared_status_lines="$(defaults export dev.local.grove.shared - 2>/dev/null | python3 -c '
+import datetime, json, plistlib, sys
+raw_plist = sys.stdin.buffer.read()
+data = plistlib.loads(raw_plist) if raw_plist else {}
+apple_epoch = datetime.datetime(2001, 1, 1, tzinfo=datetime.timezone.utc)
+for key in sorted(k for k in data if k.startswith("status.")):
+    raw = data[key]
+    updated = "invalid"
+    try:
+        obj = json.loads(raw) if isinstance(raw, str) else {}
+        ts = obj.get("updatedAt")
+        if isinstance(ts, (int, float)):
+            dt = (apple_epoch + datetime.timedelta(seconds=ts)).astimezone()
+            updated = dt.isoformat(timespec="seconds")
+    except Exception:
+        pass
+    print(f"  {key} updatedAt={updated}")
+' || true)"
+            if [[ -n "$shared_status_lines" ]]; then
+                echo "$shared_status_lines"
+            else
+                echo "  none"
+            fi
+        else
+            echo "shared suite (dev.local.grove.shared): warn: not readable ($shared_err)"
+        fi
+        # ツール本体が起動中なのに status.<bundleID> がまだ書かれていない場合は警告だけ出し、doctor 自体は落とさない。
+        while IFS=$'\t' read -r product name bundle_id _ _ || [[ -n "$product" ]]; do
+            [[ -z "$product" || "$product" == \#* || "$bundle_id" == "dev.local.grove" ]] && continue
+            if pgrep -x "$product" >/dev/null 2>&1; then
+                if ! grep -Fq "  status.$bundle_id " <<<"$shared_status_lines"; then
+                    echo "warn: running $name has no status.$bundle_id entry in dev.local.grove.shared"
+                fi
+            fi
+        done < apps.tsv
         if [[ -s "$PID_FILE" ]]; then
             while read -r pid; do
                 ps -p "$pid" -o command= 2>/dev/null | grep "$ROOT/build/Grove" >/dev/null && warn "verify process $pid still running; run: $0 cleanup"

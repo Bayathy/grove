@@ -322,6 +322,14 @@ final class AppModel {
         openEditor(image: image, pointScale: max(1, (dpi / 72).rounded()), captureID: nil)
     }
 
+    /// 最近のキャプチャの実体ファイルが置かれるキャッシュフォルダを Finder で開く。
+    /// Grove 起動中は個別メニューの「最近のキャプチャ」が隠れるため、静止画・録画・GIF をまとめて辿れる場所を開く。
+    func openCapturesFolder() {
+        let dir = CaptureStore.cacheDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(dir)
+    }
+
     private func presentError(_ error: Error) {
         NSApp.activate()
         NSAlert(error: error).runModal()

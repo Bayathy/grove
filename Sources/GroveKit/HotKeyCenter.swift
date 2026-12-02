@@ -10,19 +10,36 @@ import Observation
 public final class HotKeyCenter {
     public static let shared = HotKeyCenter()
 
+    /// 他アプリからの記録終了通知が届かないままクラッシュしてもホットキーが死んだまま残らないようにする上限時間。
+    public static let externalRecordingTimeout: TimeInterval = 30
+
     /// 登録に失敗した操作。別のアプリが同じキーを持っていると失敗することがある。
     public private(set) var failedActionIDs: Set<String> = []
     /// 設定が変わるたびに増やし、表示側（メニューや設定画面）に読み直させる。
     public private(set) var revision = 0
     /// 外部からの変更通知（`hotKeysChanged`）を受け取るたびに増やす。古い衝突メッセージの消去に使う。
     public private(set) var externalChangeCount = 0
+    /// 別の Grove アプリがショートカットを記録中か。記録中は Carbon ホットキーを解除する。
+    public private(set) var isExternalRecording = false
     /// キーを記録中の操作。記録は同時に一つだけ。
     public var recordingActionID: String? { recordingSession.activeTarget?.actionID }
+    /// 自アプリまたは他の Grove アプリがショートカットを記録中か。
+    /// Carbon ホットキーだけでなく、Grove Switch のイベントタップが全イベントを通す判定にも使う。
+    public var isAnyAppRecording: Bool {
+        if recordingActionID != nil { return true }
+        guard isExternalRecording, let deadline = externalRecordingDeadline else { return false }
+        return now() < deadline
+    }
 
     public let store: HotKeyStore
     public let tool: GroveTool?
 
-    @ObservationIgnored private let recordingSession = HotKeyRecordingSession()
+    @ObservationIgnored private let recordingSession: HotKeyRecordingSession
+    @ObservationIgnored private let externalRecordingTimeoutSeconds: TimeInterval
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let scheduleTimeout: (TimeInterval, @escaping @MainActor () -> Void) -> (@MainActor () -> Void)
+    @ObservationIgnored private var externalRecordingDeadline: Date?
+    @ObservationIgnored private var cancelExternalRecordingTimeout: (@MainActor () -> Void)?
     @ObservationIgnored private var actions: [HotKeyAction] = []
     @ObservationIgnored private var handlers: [String: () -> Void] = [:]
     @ObservationIgnored private var registered: [UInt32: (ref: EventHotKeyRef, actionID: String)] = [:]
@@ -30,19 +47,32 @@ public final class HotKeyCenter {
     @ObservationIgnored private var eventHandler: EventHandlerRef?
     @ObservationIgnored private var reloadObservers: [() -> Void] = []
     @ObservationIgnored private var distributedObserverToken: NotificationObserverToken?
+    @ObservationIgnored private var recordingObserverToken: NotificationObserverToken?
     /// テストで Carbon の実登録を差し替えるためのフック。nil なら通常の Carbon 登録を使う。
     @ObservationIgnored private let registerOverride: ((HotKey, String) -> Bool)?
+    /// テストで Carbon の全解除を観測するためのフック。
+    @ObservationIgnored private let unregisterAllOverride: (() -> Void)?
 
     init(
         store: HotKeyStore = .shared,
         tool: GroveTool? = .current,
         legacyDefaults: UserDefaults? = .standard,
         notificationName: Notification.Name? = GroveShared.hotKeysChangedNotification,
-        registerOverride: ((HotKey, String) -> Bool)? = nil
+        recordingNotificationName: Notification.Name? = GroveShared.hotKeyRecordingChangedNotification,
+        externalRecordingTimeout: TimeInterval = HotKeyCenter.externalRecordingTimeout,
+        now: @escaping () -> Date = { .now },
+        scheduleTimeout: ((TimeInterval, @escaping @MainActor () -> Void) -> (@MainActor () -> Void))? = nil,
+        registerOverride: ((HotKey, String) -> Bool)? = nil,
+        unregisterAllOverride: (() -> Void)? = nil
     ) {
         self.store = store
         self.tool = tool
+        self.recordingSession = HotKeyRecordingSession(recordingNotificationName: recordingNotificationName)
+        self.externalRecordingTimeoutSeconds = externalRecordingTimeout
+        self.now = now
+        self.scheduleTimeout = scheduleTimeout ?? Self.defaultScheduleTimeout
         self.registerOverride = registerOverride
+        self.unregisterAllOverride = unregisterAllOverride
 
         if let tool, let legacyDefaults {
             store.migrateIfNeeded(from: legacyDefaults, for: tool)
@@ -77,6 +107,25 @@ public final class HotKeyCenter {
                 }
             }
             self.distributedObserverToken = NotificationObserverToken(center: center, observer: observer)
+        }
+
+        if let recordingNotificationName {
+            let center = DistributedNotificationCenter.default()
+            let ownSessionID = recordingSession.sessionID
+            let observer = center.addObserver(
+                forName: recordingNotificationName,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                // Notification は非 Sendable のため、Sendable な値だけを取り出してから MainActor へ渡す
+                let senderID = notification.object as? String
+                let isRecording = notification.userInfo?["recording"] as? Bool
+                MainActor.assumeIsolated {
+                    guard let self, senderID != ownSessionID, let isRecording else { return }
+                    self.handleExternalRecordingChanged(isRecording: isRecording)
+                }
+            }
+            self.recordingObserverToken = NotificationObserverToken(center: center, observer: observer)
         }
     }
 
@@ -132,7 +181,6 @@ public final class HotKeyCenter {
     /// キーの記録を始める。記録中は登録を外し、押したキーで操作が動かないようにする。
     /// ほかの操作を記録中ならそちらを止める。アプリやウィンドウが前面から外れたら記録をやめて登録を戻す。
     public func startRecording(_ action: HotKeyAction, onKeyDown: @escaping (NSEvent) -> Void) {
-        recordingSession.stop()
         unregisterAll()
         let target = HotKeyRecordingSession.Target(bundleID: tool?.bundleID ?? "", actionID: action.id)
         recordingSession.start(target, onKeyDown: onKeyDown) { [weak self] in
@@ -144,10 +192,58 @@ public final class HotKeyCenter {
         recordingSession.stop()
     }
 
+    /// 他アプリからの記録開始・終了通知を反映する。
+    /// 開始を受けたら Carbon ホットキーをすべて外し、終了通知が 30 秒来ない場合も自動で復帰させる。
+    func handleExternalRecordingChanged(isRecording: Bool) {
+        if isRecording {
+            externalRecordingDeadline = now().addingTimeInterval(externalRecordingTimeoutSeconds)
+            isExternalRecording = true
+            unregisterAll()
+            cancelExternalRecordingTimeout?()
+            cancelExternalRecordingTimeout = scheduleTimeout(externalRecordingTimeoutSeconds) { [weak self] in
+                self?.expireExternalRecordingIfNeeded()
+            }
+        } else {
+            cancelExternalRecordingTimeout?()
+            cancelExternalRecordingTimeout = nil
+            let wasExternalRecording = isExternalRecording || externalRecordingDeadline != nil
+            externalRecordingDeadline = nil
+            isExternalRecording = false
+            if wasExternalRecording {
+                reload()
+            }
+        }
+    }
+
+    /// 30 秒の安全タイマー満了時に外部記録フラグを下ろし、ホットキーを再登録する。
+    func expireExternalRecordingIfNeeded() {
+        guard let deadline = externalRecordingDeadline, now() >= deadline else { return }
+        cancelExternalRecordingTimeout?()
+        cancelExternalRecordingTimeout = nil
+        externalRecordingDeadline = nil
+        isExternalRecording = false
+        reload()
+    }
+
+    private static func defaultScheduleTimeout(
+        after seconds: TimeInterval,
+        action: @escaping @MainActor () -> Void
+    ) -> @MainActor () -> Void {
+        let task = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(seconds))
+            } catch {
+                return
+            }
+            action()
+        }
+        return { task.cancel() }
+    }
+
     private func reload() {
         unregisterAll()
         var failed: Set<String> = []
-        if recordingActionID == nil {
+        if !isAnyAppRecording {
             for action in actions where handlers[action.id] != nil {
                 let key = tool.map { store.key(for: action, in: $0) } ?? action.defaultKey
                 guard let key else { continue }
@@ -174,6 +270,10 @@ public final class HotKeyCenter {
     }
 
     private func unregisterAll() {
+        if let unregisterAllOverride {
+            unregisterAllOverride()
+            return
+        }
         for entry in registered.values { UnregisterEventHotKey(entry.ref) }
         registered.removeAll()
     }
