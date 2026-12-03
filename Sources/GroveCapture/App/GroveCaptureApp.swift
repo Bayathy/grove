@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import GroveCaptureCore
 import GroveKit
 import SwiftUI
@@ -6,9 +7,12 @@ import SwiftUI
 @main
 struct GroveCaptureApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var hub = HubPresence.shared
 
     var body: some Scene {
-        MenuBarExtra {
+        // Grove 起動中は自分のアイコンを隠すが、録画中だけは一押しで停止できるよう表示を残す
+        let showsMenuBarIcon = !hub.isRunning || delegate.app.recordingState != .idle
+        MenuBarExtra(isInserted: .constant(showsMenuBarIcon)) {
             MenuContent(app: delegate.app)
         } label: {
             MenuBarLabel(state: delegate.app.recordingState)
@@ -24,6 +28,9 @@ struct GroveCaptureApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let app: AppModel
+    private var statusPublisher: ToolStatusPublisher?
+    private var isLaunched = false
+    private var pendingURLs: [URL] = []
 
     override init() {
         // 設定や履歴を読む前に、旧名 BetterSS のデータを移しておく
@@ -36,6 +43,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Preferences.registerDefaults()
         NSApp.setActivationPolicy(.accessory)
         app.registerHotKeys()
+        let publisher = ToolStatusPublisher {
+            [
+                "screenRecording": CGPreflightScreenCaptureAccess(),
+                "microphone": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+            ]
+        }
+        statusPublisher = publisher
+        publisher.start()
+        isLaunched = true
+        if !pendingURLs.isEmpty {
+            let urls = pendingURLs
+            pendingURLs.removeAll()
+            handleURLs(urls)
+        }
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if let path = env["GROVE_CAPTURE_OVERLAY_SELFTEST"] {
@@ -44,6 +65,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openDemo(path)
         }
         #endif
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        // 未起動のまま URL スキームで起こされた場合、起動完了前に届くことがあるため保留して後で実行する
+        if isLaunched {
+            handleURLs(urls)
+        } else {
+            pendingURLs.append(contentsOf: urls)
+        }
+    }
+
+    private func handleURLs(_ urls: [URL]) {
+        GroveTool.capture.handleActionURLs(urls, extraHandlers: [
+            ToolMenuAction.openImageFile.id: { [weak self] in self?.app.openImageFile() },
+            ToolMenuAction.openCapturesFolder.id: { [weak self] in self?.app.openCapturesFolder() },
+        ])
     }
 
     #if DEBUG
@@ -68,14 +105,11 @@ private struct MenuBarLabel: View {
     let state: AppModel.RecordingState
 
     var body: some View {
+        // ラベルに文字（経過時間）を入れると、録画開始後にステータス項目の再レイアウトが止まらず
+        // メインスレッドを占有し、停止操作も効かなくなる。そのため録画中もアイコンだけにする。
         switch state {
-        case .recording(let since):
-            // Text(timerInterval:) はシステムが更新するので、自前のタイマーを回さない
-            HStack(spacing: 4) {
-                Image(systemName: "stop.circle.fill")
-                Text(timerInterval: since...Date.distantFuture, countsDown: false)
-                    .monospacedDigit()
-            }
+        case .recording:
+            Image(systemName: "stop.circle.fill")
         case .finishing, .preparing:
             Image(systemName: "record.circle")
         case .idle:

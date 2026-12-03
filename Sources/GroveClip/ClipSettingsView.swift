@@ -35,6 +35,7 @@ struct ClipSettingsView: View {
         .scenePadding()
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             trusted = AXIsProcessTrusted()
+            ToolStatusPublisher.republishActive()
         }
         .confirmationDialog("ピン留め以外の履歴を消去しますか？", isPresented: $confirmClear) {
             Button("消去", role: .destructive) {
@@ -44,8 +45,8 @@ struct ClipSettingsView: View {
     }
 
     private func requestAccessibility() {
-        // kAXTrustedCheckOptionPrompt は可変グローバルなので、同じ値の文字列キーを使う
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        trusted = AXIsProcessTrustedWithOptions(options)
+        Task {
+            trusted = await PermissionRequester.request(PermissionRequester.accessibilityKey)
+        }
     }
 }

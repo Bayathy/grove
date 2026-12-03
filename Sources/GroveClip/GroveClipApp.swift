@@ -1,14 +1,15 @@
 import AppKit
-import Carbon.HIToolbox
+import ApplicationServices
 import GroveKit
 import SwiftUI
 
 @main
 struct GroveClipApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var hub = HubPresence.shared
 
     var body: some Scene {
-        MenuBarExtra("Grove Clip", systemImage: "list.clipboard") {
+        MenuBarExtra("Grove Clip", systemImage: "list.clipboard", isInserted: .constant(!hub.isRunning)) {
             MenuContent(panel: delegate.panel)
         }
         .menuBarExtraStyle(.menu)
@@ -23,6 +24,9 @@ struct GroveClipApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store: ClipboardStore
     let panel: ClipboardPanelController
+    private var statusPublisher: ToolStatusPublisher?
+    private var isLaunched = false
+    private var pendingURLs: [URL] = []
 
     override init() {
         // 履歴を読む前に、旧名 BetterSS のクリップボード履歴を移しておく
@@ -41,7 +45,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
         HotKeyCenter.shared.bind(.clipboard) { [weak self] in self?.panel.toggle() }
+        let publisher = ToolStatusPublisher {
+            ["accessibility": AXIsProcessTrusted()]
+        }
+        statusPublisher = publisher
+        publisher.start()
         store.start()
+        isLaunched = true
+        if !pendingURLs.isEmpty {
+            let urls = pendingURLs
+            pendingURLs.removeAll()
+            GroveTool.clip.handleActionURLs(urls)
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        // 未起動のまま URL スキームで起こされた場合、起動完了前に届くことがあるため保留して後で実行する
+        if isLaunched {
+            GroveTool.clip.handleActionURLs(urls)
+        } else {
+            pendingURLs.append(contentsOf: urls)
+        }
     }
 }
 
@@ -61,10 +85,6 @@ private struct MenuContent: View {
         Button("Grove Clip を終了") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
-}
-
-extension HotKeyAction {
-    static let clipboard = Self(id: "clipboard", title: "クリップボード履歴", defaultKey: HotKey(keyCode: kVK_ANSI_V, modifiers: [.control, .option]))
 }
 
 extension LegacyMigration.Rules {

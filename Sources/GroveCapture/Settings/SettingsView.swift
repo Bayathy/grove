@@ -23,31 +23,73 @@ private struct GeneralSettings: View {
     @AppStorage(PrefKey.fileNamePattern) private var pattern = FileNaming.defaultPattern
     @AppStorage(PrefKey.afterCapture) private var afterCapture = AfterCaptureAction.showOverlay.rawValue
     @AppStorage(PrefKey.playSound) private var playSound = true
+    @State private var hasScreenRecording = PermissionRequester.isGranted(PermissionRequester.screenRecordingKey)
+    @State private var hasMicrophone = PermissionRequester.isGranted(PermissionRequester.microphoneKey)
 
     var body: some View {
         Form {
-            LabeledContent("保存先") {
-                HStack {
-                    Text(Preferences.saveDirectory.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(.secondary)
-                    Button("変更…") { chooseDirectory() }
+            Section {
+                LabeledContent("保存先") {
+                    HStack {
+                        Text(Preferences.saveDirectory.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .foregroundStyle(.secondary)
+                        Button("変更…") { chooseDirectory() }
+                    }
                 }
+                TextField("ファイル名", text: $pattern)
+                LabeledContent("") {
+                    Text(FileNaming.name(pattern: pattern, date: .now, kind: "Screenshot", ext: "png"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Picker("キャプチャ後", selection: $afterCapture) {
+                    ForEach(AfterCaptureAction.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                Toggle("シャッター音", isOn: $playSound)
+                LaunchAtLoginToggle()
             }
-            TextField("ファイル名", text: $pattern)
-            LabeledContent("") {
-                Text(FileNaming.name(pattern: pattern, date: .now, kind: "Screenshot", ext: "png"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+
+            Section("権限") {
+                permissionRow(title: "画面収録", key: PermissionRequester.screenRecordingKey, granted: hasScreenRecording)
+                permissionRow(title: "マイク", key: PermissionRequester.microphoneKey, granted: hasMicrophone)
             }
-            Picker("キャプチャ後", selection: $afterCapture) {
-                ForEach(AfterCaptureAction.allCases) { Text($0.label).tag($0.rawValue) }
-            }
-            Toggle("シャッター音", isOn: $playSound)
-            LaunchAtLoginToggle()
         }
         .formStyle(.grouped)
+        .onAppear {
+            refreshPermissions()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshPermissions()
+        }
+    }
+
+    @ViewBuilder
+    private func permissionRow(title: String, key: String, granted: Bool) -> some View {
+        LabeledContent(title) {
+            if granted {
+                Label("許可済み", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else {
+                HStack(spacing: 8) {
+                    Text("未許可")
+                        .foregroundStyle(.secondary)
+                    Button("許可する") {
+                        Task {
+                            await PermissionRequester.request(key)
+                            refreshPermissions()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func refreshPermissions() {
+        hasScreenRecording = PermissionRequester.isGranted(PermissionRequester.screenRecordingKey)
+        hasMicrophone = PermissionRequester.isGranted(PermissionRequester.microphoneKey)
+        ToolStatusPublisher.republishActive()
     }
 
     private func chooseDirectory() {
@@ -88,7 +130,7 @@ private struct RecordingSettings: View {
 private struct ShortcutSettings: View {
     var body: some View {
         Form {
-            ForEach(HotKeyAction.captureActions) { HotKeyRecorder(action: $0) }
+            ForEach(GroveTool.capture.actions) { HotKeyRecorder(action: $0) }
         }
         .formStyle(.grouped)
     }
