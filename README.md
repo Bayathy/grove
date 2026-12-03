@@ -93,7 +93,7 @@ open build/Grove-0.2.0.pkg
 
 ## ビルド
 
-Xcode 16 以降（Swift 6）と macOS 15 以降が必要。
+Xcode 26 以降（Swift 6）と macOS 15 以降が必要。
 
 ```bash
 ./scripts/build-app.sh all        # すべて（引数省略時も同じ）
