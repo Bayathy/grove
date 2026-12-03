@@ -71,18 +71,31 @@ public final class HubPresence {
 }
 
 public extension GroveTool {
-    /// `grove-<short>://action/<actionID>` を受け取り、設定ウィンドウ・メニュー専用操作・
+    /// `grove-<short>://action/<actionID>` を受け取り、設定ウィンドウ・権限要求・メニュー専用操作・
     /// `HotKeyCenter` 登録済み操作のいずれかを実行する。
     @MainActor
-    func handleActionURLs(_ urls: [URL], extraHandlers: [String: () -> Void] = [:]) {
+    func handleActionURLs(
+        _ urls: [URL],
+        extraHandlers: [String: () -> Void] = [:],
+        permissionHandler: (@MainActor (String) -> Void)? = nil
+    ) {
         for url in urls {
-            guard let actionID = actionID(from: url) else { continue }
-            if actionID == Self.settingsActionID {
+            guard let request = actionRequest(from: url) else { continue }
+            if request.id == Self.settingsActionID {
                 Self.openSettingsWindow()
-            } else if let handler = extraHandlers[actionID] {
+            } else if request.id == Self.requestPermissionActionID {
+                guard let key = request.queryValue(for: "key") else { continue }
+                if let permissionHandler {
+                    permissionHandler(key)
+                } else {
+                    Task {
+                        await PermissionRequester.request(key)
+                    }
+                }
+            } else if let handler = extraHandlers[request.id] {
                 handler()
             } else {
-                HotKeyCenter.shared.perform(actionID: actionID)
+                HotKeyCenter.shared.perform(actionID: request.id)
             }
         }
     }

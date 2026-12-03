@@ -6,30 +6,23 @@ import Observation
 
 /// システム設定の権限ペインと日本語名の対応。
 enum PermissionMetadata {
-    static let preferredOrder = ["screenRecording", "accessibility", "microphone"]
+    static let preferredOrder = [
+        PermissionRequester.screenRecordingKey,
+        PermissionRequester.accessibilityKey,
+        PermissionRequester.microphoneKey,
+    ]
 
     static func title(for key: String) -> String {
         switch key {
-        case "screenRecording": "画面収録"
-        case "accessibility": "アクセシビリティ"
-        case "microphone": "マイク"
+        case PermissionRequester.screenRecordingKey: "画面収録"
+        case PermissionRequester.accessibilityKey: "アクセシビリティ"
+        case PermissionRequester.microphoneKey: "マイク"
         default: key
         }
     }
 
     static func settingsURL(for key: String) -> URL? {
-        let string: String
-        switch key {
-        case "screenRecording":
-            string = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-        case "accessibility":
-            string = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-        case "microphone":
-            string = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
-        default:
-            string = "x-apple.systempreferences:com.apple.preference.security?Privacy"
-        }
-        return URL(string: string)
+        PermissionRequester.settingsURL(for: key)
     }
 
     static func sortedEntries(from permissions: [String: Bool]) -> [(key: String, granted: Bool)] {
@@ -376,6 +369,26 @@ final class HubModel {
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
         NSWorkspace.shared.open(url, configuration: config, completionHandler: nil)
+    }
+
+    /// 対象ツールのプロセスからシステム権限を要求させる。
+    /// macOS はアプリ自身が要求するまでシステム設定の一覧に載せないため、ツール側の URL アクションを前面起動で呼ぶ。
+    func requestPermission(for tool: GroveTool, key: String) {
+        guard !isSelfTest else { return }
+        guard let url = tool.requestPermissionURL(for: key) else {
+            openPermissionSettings(for: key)
+            return
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        // 許可プロンプトを他ウィンドウの背後に隠さないよう対象ツールを前面化する。未起動なら OS が起動する。
+        config.activates = true
+        NSWorkspace.shared.open(url, configuration: config) { _, error in
+            guard error != nil else { return }
+            // ツール側の URL スキームが開けなかった場合だけ、システム設定ペインへ直接フォールバックする
+            Task { @MainActor in
+                PermissionRequester.openSettings(for: key)
+            }
+        }
     }
 
     func openPermissionSettings(for permissionKey: String) {

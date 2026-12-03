@@ -6,7 +6,7 @@ Grove はスイート全体のメニューバーアイコンを 1 つにまと�
 
 - `hub-menu-consolidation`: `HubPresence` で Grove（`dev.local.grove`）の起動・終了を監視し、各ツールの `MenuBarExtra(isInserted:)` を切り替える。Grove Capture だけは録画中（`recordingState != .idle`）に停止用のアイコンを出し続ける
 - `hub-menu-actions`: Grove のメニュー（SF Symbol `tree`）にインストール済みツールごとのセクションと操作（ショートカット表記付き）を並べ、`activates = false` の URL スキームで呼ぶ
-- `hub-dashboard-tools`: 全ツールのアイコン・版・起動状態・権限バッジ（未許可は赤＋該当するシステム設定を開くボタン）・ショートカット登録失敗を表示し、起動・終了・設定（`grove-<short>://action/settings`）・インストールを行う
+- `hub-dashboard-tools`: 全ツールのアイコン・版・起動状態・権限バッジ（未許可は赤＋該当ツールから権限を要求する「許可する」ボタン）・ショートカット登録失敗を表示し、起動・終了・設定（`grove-<short>://action/settings`）・インストールを行う
 - `hub-dashboard-shortcuts`: インストール済みツールの全操作を 1 つの表で編集し、キー衝突を赤と相手操作名で示す
 - `hub-updater`: GitHub Releases の最新版とバージョン比較（プレリリース対応）し、`Grove-<ver>.pkg` と `.sha256` を取得して CryptoKit で検証してからインストーラを開く
 
@@ -50,7 +50,7 @@ Preconditions:
 - `verify.sh doctor` が `doctor: ok` を返す
 
 - **ダッシュボード描画とメニュー構成.** `verify.sh hub` を実行する。固定の仮想データ（導入済み 3 ツール＋未導入の Grove Note、Grove Clip のアクセシビリティ未許可、Capture と Clip の `⌃⌥A` 衝突、`v0.3.0` アップデートあり）でダッシュボードを描画し、ログにインストール済みツールのメニューセクションと項目、`hub-selftest: done` が出る。
-- **スナップショット.** `build/verify/<日時>-hub/hub-dashboard.png` が書き出される。画像を Read で開き、アップデート表示、各ツールの状態・赤色の未許可バッジとシステム設定ボタン・未導入行の「インストール」ボタン、ショートカット表の赤色衝突表示、一般設定のトグルを目視で確かめる。
+- **スナップショット.** `build/verify/<日時>-hub/hub-dashboard.png` が書き出される。画像を Read で開き、アップデート表示、各ツールの状態・赤色の未許可バッジと「許可する」ボタン・未導入行の「インストール」ボタン、ショートカット表の赤色衝突表示、一般設定のトグルを目視で確かめる。
 
 ## Gotchas
 

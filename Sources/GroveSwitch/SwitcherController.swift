@@ -183,7 +183,9 @@ final class SwitcherController: NSObject, NSWindowDelegate {
 
     func openPermissionSettings(_ permission: SwitchPermission) {
         dismissPanel()
-        SwitchPermission.openSettings(for: permission)
+        Task {
+            await SwitchPermission.request(permission)
+        }
     }
 
     @discardableResult

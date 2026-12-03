@@ -272,7 +272,7 @@ private struct ToolRow: View {
                     HStack(spacing: 6) {
                         ForEach(entry.permissions, id: \.key) { perm in
                             PermissionBadge(key: perm.key, granted: perm.granted) {
-                                model.openPermissionSettings(for: perm.key)
+                                model.requestPermission(for: entry.tool, key: perm.key)
                             }
                         }
 
@@ -372,7 +372,7 @@ private struct ToolRow: View {
 private struct PermissionBadge: View {
     let key: String
     let granted: Bool
-    let onOpenSettings: () -> Void
+    let onRequestPermission: () -> Void
 
     var body: some View {
         let title = PermissionMetadata.title(for: key)
@@ -399,13 +399,13 @@ private struct PermissionBadge: View {
                 .padding(.vertical, 2)
                 .background(Capsule().fill(Color.red.opacity(0.14)))
 
-                Button("システム設定") {
-                    onOpenSettings()
+                Button("許可する") {
+                    onRequestPermission()
                 }
                 .controlSize(.mini)
                 .buttonStyle(.bordered)
                 .tint(.red)
-                .help("システム設定の「\(title)」を開く")
+                .help("「\(title)」の許可を要求する")
             }
         }
     }

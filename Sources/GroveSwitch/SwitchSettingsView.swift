@@ -67,7 +67,10 @@ struct SwitchSettingsView: View {
                     .foregroundStyle(.green)
             } else {
                 Button("システム設定を開く") {
-                    SwitchPermission.openSettings(for: permission)
+                    Task {
+                        await SwitchPermission.request(permission)
+                        refreshPermissions()
+                    }
                 }
             }
         }

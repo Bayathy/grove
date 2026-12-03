@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import GroveKit
 import GroveSwitchCore
 import os
 
@@ -37,12 +38,7 @@ enum SwitchPermission: String, Identifiable, Sendable {
     }
 
     var settingsURL: URL? {
-        switch self {
-        case .accessibility:
-            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-        case .screenRecording:
-            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-        }
+        PermissionRequester.settingsURL(for: rawValue)
     }
 
     static func hasAccessibility() -> Bool {
@@ -67,11 +63,10 @@ enum SwitchPermission: String, Identifiable, Sendable {
         ]
     }
 
+    /// 権限を要求してから、まだ未許可ならシステム設定の該当ペインを開く。
     @MainActor
-    static func openSettings(for permission: SwitchPermission) {
-        if let url = permission.settingsURL {
-            NSWorkspace.shared.open(url)
-        }
+    static func request(_ permission: SwitchPermission) async {
+        await PermissionRequester.request(permission.rawValue)
     }
 }
 

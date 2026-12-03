@@ -133,10 +133,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleURLs(_ urls: [URL]) {
         for url in urls {
-            guard let actionID = GroveTool.switch.actionID(from: url) else { continue }
-            if actionID == GroveTool.settingsActionID {
+            guard let request = GroveTool.switch.actionRequest(from: url) else { continue }
+            if request.id == GroveTool.settingsActionID {
                 GroveTool.openSettingsWindow()
-            } else if actionID == HotKeyAction.switchWindows.id {
+            } else if request.id == GroveTool.requestPermissionActionID {
+                guard let key = request.queryValue(for: "key") else { continue }
+                Task { @MainActor [weak self] in
+                    await PermissionRequester.request(key)
+                    self?.refreshRuntimePermissions()
+                }
+            } else if request.id == HotKeyAction.switchWindows.id {
                 controller.openSticky()
             }
         }

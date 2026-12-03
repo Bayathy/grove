@@ -53,8 +53,30 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
         self.menuActions = menuActions
     }
 
+    /// URL スキームから取り出した操作 ID とクエリ項目。
+    public struct ActionRequest: Equatable, Sendable {
+        public let id: String
+        public let queryItems: [URLQueryItem]
+
+        public init(id: String, queryItems: [URLQueryItem] = []) {
+            self.id = id
+            self.queryItems = queryItems
+        }
+
+        /// 指定名のクエリ値。欠落または空文字なら nil。
+        public func queryValue(for name: String) -> String? {
+            guard let value = queryItems.first(where: { $0.name == name })?.value,
+                  !value.isEmpty else {
+                return nil
+            }
+            return value
+        }
+    }
+
     /// 各ツールの設定ウィンドウを開く予約済み URL アクション ID（`grove-<short>://action/settings`）。
     public static let settingsActionID = "settings"
+    /// 各ツールのプロセス内からシステム権限を要求する予約済み URL アクション ID（`grove-<short>://action/requestPermission?key=<key>`）。
+    public static let requestPermissionActionID = "requestPermission"
 
     /// このツールの設定画面を URL スキームから開く URL（`grove-<short>://action/settings`）。
     public var settingsURL: URL? {
@@ -68,16 +90,28 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
     }
 
     /// このツールの操作を URL スキームから呼び出す URL（`grove-<short>://action/<actionID>`）。
-    public func actionURL(for actionID: String) -> URL? {
+    public func actionURL(for actionID: String, queryItems: [URLQueryItem] = []) -> URL? {
         var components = URLComponents()
         components.scheme = urlScheme
         components.host = "action"
         components.path = "/\(actionID)"
+        if !queryItems.isEmpty {
+            components.queryItems = queryItems
+        }
         return components.url
     }
 
-    /// 受け取った URL が `grove-<short>://action/<actionID>` の形式なら操作 ID を取り出す。
-    public func actionID(from url: URL) -> String? {
+    /// このツールへ権限要求を依頼する URL（`grove-<short>://action/requestPermission?key=<key>`）。
+    public func requestPermissionURL(for key: String) -> URL? {
+        guard !key.isEmpty else { return nil }
+        return actionURL(
+            for: Self.requestPermissionActionID,
+            queryItems: [URLQueryItem(name: "key", value: key)]
+        )
+    }
+
+    /// 受け取った URL が `grove-<short>://action/<actionID>` の形式なら操作 ID とクエリを取り出す。
+    public func actionRequest(from url: URL) -> ActionRequest? {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               components.scheme?.lowercased() == urlScheme,
               components.host == "action",
@@ -86,7 +120,21 @@ public struct GroveTool: Identifiable, Hashable, Sendable {
         }
         let actionID = String(components.path.dropFirst())
         guard !actionID.isEmpty, !actionID.contains("/") else { return nil }
-        return actionID
+        return ActionRequest(id: actionID, queryItems: components.queryItems ?? [])
+    }
+
+    /// 受け取った URL が `grove-<short>://action/<actionID>` の形式なら操作 ID を取り出す。
+    public func actionID(from url: URL) -> String? {
+        actionRequest(from: url)?.id
+    }
+
+    /// 受け取った URL が `grove-<short>://action/requestPermission?key=<key>` なら権限キーを取り出す。
+    public func requestedPermissionKey(from url: URL) -> String? {
+        guard let request = actionRequest(from: url),
+              request.id == Self.requestPermissionActionID else {
+            return nil
+        }
+        return request.queryValue(for: "key")
     }
 
     public static let hub = GroveTool(

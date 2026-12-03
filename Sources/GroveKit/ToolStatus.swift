@@ -41,6 +41,17 @@ public struct ToolStatus: Codable, Equatable, Sendable {
 /// 起動時・ショートカット再登録時・他アプリからの要求（`statusRequest`）受信時に公開する。
 @MainActor
 public final class ToolStatusPublisher {
+    private final class WeakBox {
+        weak var value: ToolStatusPublisher?
+
+        init(_ value: ToolStatusPublisher) {
+            self.value = value
+        }
+    }
+
+    /// 権限要求の直後に同一プロセス内の起動中パブリッシャへ再公開させるための弱参照一覧。
+    private static var activePublishers: [WeakBox] = []
+
     private let tool: GroveTool?
     private let defaults: UserDefaults
     private let hotKeyCenter: HotKeyCenter
@@ -76,6 +87,8 @@ public final class ToolStatusPublisher {
     public func start() {
         guard !started else { return }
         started = true
+        Self.activePublishers.removeAll { $0.value == nil }
+        Self.activePublishers.append(WeakBox(self))
         hotKeyCenter.addReloadObserver { [weak self] in
             self?.publish()
         }
@@ -93,6 +106,14 @@ public final class ToolStatusPublisher {
             requestObserverToken = NotificationObserverToken(center: center, observer: observer)
         }
         publish()
+    }
+
+    /// 同一プロセス内で起動中のすべてのパブリッシャに最新状態を再公開させる。
+    public static func republishActive() {
+        activePublishers.removeAll { $0.value == nil }
+        for box in activePublishers {
+            box.value?.publish()
+        }
     }
 
     /// いまの状態を共有スイートへ書き込み、`statusChanged` を通知する。
