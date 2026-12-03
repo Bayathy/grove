@@ -9,7 +9,7 @@ final class AppModel {
     enum RecordingState: Equatable {
         case idle
         case preparing
-        case recording(since: Date)
+        case recording
         case finishing
     }
 
@@ -187,7 +187,7 @@ final class AppModel {
                 self.recorder = recorder
                 recordingInfo = (CGSize(width: target.localRect.width * target.scale, height: target.localRect.height * target.scale), target.scale)
                 chrome.showBorder(around: target.globalRect)
-                recordingState = .recording(since: .now)
+                recordingState = .recording
                 // 開始処理の途中で止められていた場合（通知は self.recorder の設定前に届き捨てられている）
                 if recorder.isStopped { stopRecording() }
             } catch {

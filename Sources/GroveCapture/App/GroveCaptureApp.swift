@@ -105,14 +105,11 @@ private struct MenuBarLabel: View {
     let state: AppModel.RecordingState
 
     var body: some View {
+        // ラベルに文字（経過時間）を入れると、録画開始後にステータス項目の再レイアウトが止まらず
+        // メインスレッドを占有し、停止操作も効かなくなる。そのため録画中もアイコンだけにする。
         switch state {
-        case .recording(let since):
-            // Text(timerInterval:) はシステムが更新するので、自前のタイマーを回さない
-            HStack(spacing: 4) {
-                Image(systemName: "stop.circle.fill")
-                Text(timerInterval: since...Date.distantFuture, countsDown: false)
-                    .monospacedDigit()
-            }
+        case .recording:
+            Image(systemName: "stop.circle.fill")
         case .finishing, .preparing:
             Image(systemName: "record.circle")
         case .idle:
