@@ -110,6 +110,7 @@ final class HubModel {
 
     private(set) var toolEntries: [ToolEntry] = []
     private(set) var hotKeyRevision: Int = 0
+    private(set) var isSystemScreenshotEnabled = false
     private(set) var updateState: UpdateState = .idle
     private(set) var latestRelease: ReleaseInfo?
 
@@ -162,6 +163,7 @@ final class HubModel {
             isSelfTest: true
         )
         model.toolEntries = toolEntries
+        model.isSystemScreenshotEnabled = true
         model.latestRelease = availableRelease
         model.updateState = .available(availableRelease)
         return model
@@ -253,9 +255,10 @@ final class HubModel {
         )
     }
 
-    /// インストール状況・バンドル版・起動状態・共有ステータスをまとめて読み直す。
+    /// インストール状況・バンドル版・起動状態・共有ステータス・システムのスクリーンショット設定をまとめて読み直す。
     func refreshTools(excludingTerminatingPID terminatingPID: pid_t? = nil) {
         guard !isSelfTest else { return }
+        isSystemScreenshotEnabled = SystemScreenshotShortcuts.isAnyEnabled
         let workspace = NSWorkspace.shared
         let runningBundleIDs = Self.runningBundleIDs(excludingPID: terminatingPID)
 
@@ -394,6 +397,11 @@ final class HubModel {
     func openPermissionSettings(for permissionKey: String) {
         guard !isSelfTest, let url = PermissionMetadata.settingsURL(for: permissionKey) else { return }
         NSWorkspace.shared.open(url)
+    }
+
+    func openSystemScreenshotSettings() {
+        guard !isSelfTest else { return }
+        SystemScreenshotShortcuts.openSettings()
     }
 
     // MARK: - Updates

@@ -147,6 +147,24 @@ struct DashboardView: View {
         return VStack(alignment: .leading, spacing: 6) {
             SectionTitle("ショートカット")
             GroupedCard {
+                HStack(spacing: 8) {
+                    Text("macOS のスクリーンショット")
+                        .font(.callout)
+                    Spacer(minLength: 8)
+                    Text(model.isSystemScreenshotEnabled ? "有効" : "無効")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    if model.isSystemScreenshotEnabled {
+                        Button("設定を開く") {
+                            model.openSystemScreenshotSettings()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+            GroupedCard {
                 if rows.isEmpty {
                     Text("インストール済みのツールがありません")
                         .font(.callout)

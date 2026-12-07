@@ -25,11 +25,15 @@ import Testing
         #expect(key.modifiers == [.control])
     }
 
-    @Test func requiresControlOrOption() {
+    @Test func requiresControlOrOptionOrCommandShift() {
         #expect(HotKey(keyCode: kVK_ANSI_A, modifiers: [.control, .option]).isValid)
+        #expect(HotKey(keyCode: kVK_ANSI_A, modifiers: [.control]).isValid)
         #expect(HotKey(keyCode: kVK_ANSI_A, modifiers: [.option, .command]).isValid)
-        // ⌘ だけだと ⌘C や ⌘Q など各アプリの操作を奪う
+        #expect(HotKey(keyCode: kVK_ANSI_4, modifiers: [.command, .shift]).isValid)
+        // ⌘ だけだと ⌘C や ⌘Q など各アプリの操作を奪い、⇧ だけや修飾なしは文字入力とぶつかる
+        #expect(!HotKey(keyCode: kVK_ANSI_4, modifiers: [.command]).isValid)
         #expect(!HotKey(keyCode: kVK_ANSI_C, modifiers: [.command]).isValid)
+        #expect(!HotKey(keyCode: kVK_ANSI_4, modifiers: [.shift]).isValid)
         #expect(!HotKey(keyCode: kVK_ANSI_A, modifiers: [.shift]).isValid)
         #expect(!HotKey(keyCode: kVK_ANSI_A, modifiers: []).isValid)
     }
@@ -394,14 +398,91 @@ import Testing
 
             #expect(HotKeyRecorder.evaluateKeyDown(keyCode: kVK_Escape, modifiers: [], currentTool: .capture, conflict: lookup) == .cancelled)
             #expect(HotKeyRecorder.evaluateKeyDown(keyCode: kVK_Delete, modifiers: [], currentTool: .capture, conflict: lookup) == .cleared)
-            #expect(HotKeyRecorder.evaluateKeyDown(keyCode: kVK_ANSI_C, modifiers: [.command], currentTool: .capture, conflict: lookup) == .rejected("⌃ か ⌥ と組み合わせてください"))
+            #expect(
+                HotKeyRecorder.evaluateKeyDown(keyCode: kVK_ANSI_C, modifiers: [.command], currentTool: .capture, conflict: lookup)
+                    == .rejected("⌃ か ⌥、または ⌘⇧ と組み合わせてください")
+            )
+            #expect(
+                HotKeyRecorder.evaluateKeyDown(keyCode: kVK_ANSI_4, modifiers: [.shift], currentTool: .capture, conflict: lookup)
+                    == .rejected("⌃ か ⌥、または ⌘⇧ と組み合わせてください")
+            )
             #expect(
                 HotKeyRecorder.evaluateKeyDown(keyCode: kVK_ANSI_V, modifiers: [.control, .option], currentTool: .capture, conflict: lookup)
                     == .rejected("Grove Clip の「クリップボード履歴」と同じキーです")
             )
             let freeKey = HotKey(keyCode: kVK_ANSI_K, modifiers: [.control, .option])
             #expect(HotKeyRecorder.evaluateKeyDown(keyCode: kVK_ANSI_K, modifiers: [.control, .option], currentTool: .capture, conflict: lookup) == .accepted(freeKey))
+            let commandShift4 = HotKey(keyCode: kVK_ANSI_4, modifiers: [.command, .shift])
+            #expect(HotKeyRecorder.evaluateKeyDown(keyCode: kVK_ANSI_4, modifiers: [.command, .shift], currentTool: .capture, conflict: lookup) == .accepted(commandShift4))
         }
+    }
+
+    @Test func resolveNotePrioritizesMessageThenGroveConflictThenSystemShortcutThenFailed() {
+        let systemKey = HotKey(keyCode: kVK_ANSI_4, modifiers: [.command, .shift])
+        let enabledSystem = [
+            SystemScreenshotShortcuts.Entry(id: 30, title: "選択部分のピクチャをファイルとして保存", key: systemKey),
+        ]
+        let groveConflict: (tool: GroveTool, action: HotKeyAction) = (.clip, .clipboard)
+
+        // 1. 直前の操作メッセージが最優先
+        #expect(
+            HotKeyRecorder.resolveNote(
+                message: "⌃ か ⌥、または ⌘⇧ と組み合わせてください",
+                existingConflict: groveConflict,
+                currentKey: systemKey,
+                currentTool: .capture,
+                enabledSystemShortcuts: enabledSystem,
+                isFailed: true
+            ) == HotKeyRecorderNote(text: "⌃ か ⌥、または ⌘⇧ と組み合わせてください", showsOpenSettings: false)
+        )
+
+        // 2. Grove 同士の衝突はシステムショートカットや登録失敗より優先
+        #expect(
+            HotKeyRecorder.resolveNote(
+                message: nil,
+                existingConflict: groveConflict,
+                currentKey: systemKey,
+                currentTool: .capture,
+                enabledSystemShortcuts: enabledSystem,
+                isFailed: true
+            ) == HotKeyRecorderNote(text: "Grove Clip の「クリップボード履歴」と同じキーです", showsOpenSettings: false)
+        )
+
+        // 3. 有効なシステムスクリーンショットとの重複時は設定を開くボタン付きで案内し、登録失敗より優先
+        #expect(
+            HotKeyRecorder.resolveNote(
+                message: nil,
+                existingConflict: nil,
+                currentKey: systemKey,
+                currentTool: .capture,
+                enabledSystemShortcuts: enabledSystem,
+                isFailed: true
+            ) == HotKeyRecorderNote(text: "macOS の「選択部分のピクチャをファイルとして保存」が優先されます", showsOpenSettings: true)
+        )
+
+        // 4. システム側が無効（または別キー）で登録失敗だけがある場合は失敗メッセージ
+        #expect(
+            HotKeyRecorder.resolveNote(
+                message: nil,
+                existingConflict: nil,
+                currentKey: systemKey,
+                currentTool: .capture,
+                enabledSystemShortcuts: [],
+                isFailed: true
+            ) == HotKeyRecorderNote(text: "登録できませんでした", showsOpenSettings: false)
+        )
+
+        // 5. いずれにも該当しなければ注記なし
+        #expect(
+            HotKeyRecorder.resolveNote(
+                message: nil,
+                existingConflict: nil,
+                currentKey: systemKey,
+                currentTool: .capture,
+                enabledSystemShortcuts: [],
+                isFailed: false
+            ) == nil
+        )
     }
 
     @Test func letterKeyHasMenuShortcut() {

@@ -128,10 +128,37 @@ private struct RecordingSettings: View {
 }
 
 private struct ShortcutSettings: View {
+    @State private var isSystemScreenshotEnabled = SystemScreenshotShortcuts.isAnyEnabled
+
     var body: some View {
         Form {
-            ForEach(GroveTool.capture.actions) { HotKeyRecorder(action: $0) }
+            Section {
+                ForEach(GroveTool.capture.actions) { HotKeyRecorder(action: $0) }
+            }
+            Section {
+                LabeledContent("macOS のスクリーンショット") {
+                    HStack(spacing: 8) {
+                        Text(isSystemScreenshotEnabled ? "有効" : "無効")
+                            .foregroundStyle(.secondary)
+                        if isSystemScreenshotEnabled {
+                            Button("設定を開く") {
+                                SystemScreenshotShortcuts.openSettings()
+                            }
+                        }
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
+        .onAppear {
+            refreshSystemShortcuts()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshSystemShortcuts()
+        }
+    }
+
+    private func refreshSystemShortcuts() {
+        isSystemScreenshotEnabled = SystemScreenshotShortcuts.isAnyEnabled
     }
 }

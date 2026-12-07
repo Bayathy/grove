@@ -103,6 +103,12 @@ enum HotKeyKeyDownOutcome: Equatable {
     case accepted(HotKey)
 }
 
+/// 記録欄の赤字スロットに出す注記。システムショートカット競合時だけシステム設定を開くボタンを添える。
+struct HotKeyRecorderNote: Equatable {
+    let text: String
+    let showsOpenSettings: Bool
+}
+
 /// ショートカットの記録コントロール。欄を押すと次に押したキーを記録する。
 /// Esc で取り消し、Delete で無効化。
 /// 各ツールの設定画面では `HotKeyCenter` 経由で、ダッシュボードでは任意の `(tool, action)` を `HotKeyStore` 経由で編集する。
@@ -127,6 +133,7 @@ public struct HotKeyRecorder: View {
     private let inlineNote: Bool
 
     @State private var message: String?
+    @State private var enabledSystemShortcuts = SystemScreenshotShortcuts.enabledShortcuts()
 
     /// 実行中ツールの操作を `HotKeyCenter.shared` 経由で編集する（各ツールの設定画面向け）。
     public init(action: HotKeyAction) {
@@ -195,19 +202,32 @@ public struct HotKeyRecorder: View {
     public var body: some View {
         let currentKey = currentKeyValue()
         let existingConflict = currentKey.flatMap { conflict(for: $0) }
-        let noteText = note(existingConflict: existingConflict)
+        let resolvedNote = Self.resolveNote(
+            message: message,
+            existingConflict: existingConflict,
+            currentKey: currentKey,
+            currentTool: targetTool,
+            enabledSystemShortcuts: enabledSystemShortcuts,
+            isFailed: isFailed
+        )
         let hasConflict = existingConflict != nil
 
         Group {
             if showsLabel {
                 LabeledContent {
-                    recorderContent(currentKey: currentKey, hasConflict: hasConflict, noteText: noteText)
+                    recorderContent(currentKey: currentKey, hasConflict: hasConflict, note: resolvedNote)
                 } label: {
                     Text(action.title)
                 }
             } else {
-                recorderContent(currentKey: currentKey, hasConflict: hasConflict, noteText: noteText)
+                recorderContent(currentKey: currentKey, hasConflict: hasConflict, note: resolvedNote)
             }
+        }
+        .onAppear {
+            refreshSystemShortcuts()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshSystemShortcuts()
         }
         .onChange(of: externalChangeToken) {
             message = nil
@@ -218,26 +238,44 @@ public struct HotKeyRecorder: View {
     }
 
     @ViewBuilder
-    private func recorderContent(currentKey: HotKey?, hasConflict: Bool, noteText: String?) -> some View {
+    private func recorderContent(currentKey: HotKey?, hasConflict: Bool, note: HotKeyRecorderNote?) -> some View {
         if inlineNote {
             HStack(alignment: .center, spacing: 8) {
                 controlRow(currentKey: currentKey, hasConflict: hasConflict)
-                if let noteText {
-                    Text(noteText)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                if let note {
+                    noteView(note, inline: true)
                 }
             }
         } else {
             VStack(alignment: .trailing, spacing: 4) {
                 controlRow(currentKey: currentKey, hasConflict: hasConflict)
-                if let noteText {
-                    Text(noteText)
-                        .font(.caption)
-                        .foregroundStyle(.red)
+                if let note {
+                    noteView(note, inline: false)
                 }
+            }
+        }
+    }
+
+    private func noteView(_ note: HotKeyRecorderNote, inline: Bool) -> some View {
+        let text = Text(note.text)
+            .font(.caption)
+            .foregroundStyle(.red)
+        return HStack(alignment: .center, spacing: 6) {
+            if inline {
+                text
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                text
+                    .multilineTextAlignment(.trailing)
+            }
+            if note.showsOpenSettings {
+                Button("設定を開く") {
+                    SystemScreenshotShortcuts.openSettings()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .fixedSize()
             }
         }
     }
@@ -280,14 +318,40 @@ public struct HotKeyRecorder: View {
         return key?.display ?? "なし"
     }
 
-    private func note(existingConflict: (tool: GroveTool, action: HotKeyAction)?) -> String? {
-        if let message { return message }
-        // 移行直後や他アプリ側からの変更で、保存済みのキー自体が衝突している状態も即座に見せる
-        if let existingConflict {
-            return Self.conflictMessage(for: existingConflict, currentTool: targetTool)
+    static func resolveNote(
+        message: String?,
+        existingConflict: (tool: GroveTool, action: HotKeyAction)?,
+        currentKey: HotKey?,
+        currentTool: GroveTool?,
+        enabledSystemShortcuts: [SystemScreenshotShortcuts.Entry],
+        isFailed: Bool
+    ) -> HotKeyRecorderNote? {
+        if let message {
+            return HotKeyRecorderNote(text: message, showsOpenSettings: false)
         }
-        if isFailed { return "登録できませんでした" }
+        // 移行直後や他アプリ側からの変更で、保存済みのキー自体が衝突している状態も即座に見せる。
+        // Grove 同士の衝突はシステム側の優先表示より先に解消してもらうため優先する。
+        if let existingConflict {
+            return HotKeyRecorderNote(
+                text: conflictMessage(for: existingConflict, currentTool: currentTool),
+                showsOpenSettings: false
+            )
+        }
+        if let currentKey,
+           let systemTitle = SystemScreenshotShortcuts.systemShortcut(matching: currentKey, in: enabledSystemShortcuts) {
+            return HotKeyRecorderNote(
+                text: systemShortcutConflictMessage(title: systemTitle),
+                showsOpenSettings: true
+            )
+        }
+        if isFailed {
+            return HotKeyRecorderNote(text: "登録できませんでした", showsOpenSettings: false)
+        }
         return nil
+    }
+
+    private func refreshSystemShortcuts() {
+        enabledSystemShortcuts = SystemScreenshotShortcuts.enabledShortcuts()
     }
 
     private func currentKeyValue() -> HotKey? {
@@ -379,6 +443,7 @@ public struct HotKeyRecorder: View {
             message = errorMessage
         case .accepted(let key):
             message = nil
+            refreshSystemShortcuts()
             stopRecording()
             setKey(key)
         }
@@ -401,12 +466,16 @@ public struct HotKeyRecorder: View {
 
         let key = HotKey(keyCode: keyCode, modifiers: relevant)
         guard key.isValid else {
-            return .rejected("⌃ か ⌥ と組み合わせてください")
+            return .rejected("⌃ か ⌥、または ⌘⇧ と組み合わせてください")
         }
         if let other = conflict(key) {
             return .rejected(conflictMessage(for: other, currentTool: currentTool))
         }
         return .accepted(key)
+    }
+
+    private static func systemShortcutConflictMessage(title: String) -> String {
+        "macOS の「\(title)」が優先されます"
     }
 
     public static func conflictMessage(for conflict: (tool: GroveTool, action: HotKeyAction), currentTool: GroveTool?) -> String {

@@ -17,9 +17,11 @@ public struct HotKey: Codable, Hashable, Sendable {
 
     public var modifiers: NSEvent.ModifierFlags { NSEvent.ModifierFlags(rawValue: modifierFlags) }
 
-    /// グローバルショートカットとして使えるか。⌃ か ⌥ が要る。
-    /// ⌘ だけの組み合わせは ⌘C や ⌘Q など各アプリの操作を奪い、⇧ だけや修飾なしは文字入力とぶつかる。
-    public var isValid: Bool { !modifiers.intersection([.control, .option]).isEmpty }
+    /// グローバルショートカットとして使えるか。⌃ か ⌥、または ⌘⇧ の両方を含む必要がある。
+    /// ⌘⇧ + キーは文字入力にならず、⌘ だけは ⌘C や ⌘Q など各アプリの操作を奪い、⇧ だけや修飾なしは文字入力とぶつかる。
+    public var isValid: Bool {
+        !modifiers.intersection([.control, .option]).isEmpty || modifiers.isSuperset(of: [.command, .shift])
+    }
 
     private typealias ModifierEntry = (flag: NSEvent.ModifierFlags, symbol: String, carbon: Int, swiftUI: SwiftUI.EventModifiers)
 
