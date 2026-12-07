@@ -9,7 +9,7 @@ final class AppModel {
     enum RecordingState: Equatable {
         case idle
         case preparing
-        case recording(since: Date)
+        case recording
         case finishing
     }
 
@@ -187,7 +187,7 @@ final class AppModel {
                 self.recorder = recorder
                 recordingInfo = (CGSize(width: target.localRect.width * target.scale, height: target.localRect.height * target.scale), target.scale)
                 chrome.showBorder(around: target.globalRect)
-                recordingState = .recording(since: .now)
+                recordingState = .recording
                 // 開始処理の途中で止められていた場合（通知は self.recorder の設定前に届き捨てられている）
                 if recorder.isStopped { stopRecording() }
             } catch {
@@ -320,6 +320,14 @@ final class AppModel {
         let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
         let dpi = props?[kCGImagePropertyDPIWidth] as? Double ?? 72
         openEditor(image: image, pointScale: max(1, (dpi / 72).rounded()), captureID: nil)
+    }
+
+    /// 最近のキャプチャの実体ファイルが置かれるキャッシュフォルダを Finder で開く。
+    /// Grove 起動中は個別メニューの「最近のキャプチャ」が隠れるため、静止画・録画・GIF をまとめて辿れる場所を開く。
+    func openCapturesFolder() {
+        let dir = CaptureStore.cacheDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(dir)
     }
 
     private func presentError(_ error: Error) {

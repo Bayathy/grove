@@ -1,11 +1,16 @@
 # Grove
 
-macOS を便利にするメニューバー常駐ツール群。いまは次の二つがある。
+macOS を便利にするメニューバー常駐ツール群。
 
 | アプリ | 役割 |
 | --- | --- |
+| Grove | メニューバーとダッシュボード |
 | Grove Capture | スクリーンショット、注釈エディタ、画面録画 |
 | Grove Clip | クリップボード履歴 |
+| Grove Note | フローティングメモ |
+| Grove Switch | ウィンドウの切り替え |
+
+Grove が起動している間は各ツールが自分のメニューバーアイコンを隠し、Grove のメニュー一つに操作をまとめる。録画中の Grove Capture だけは停止を一押しで行えるよう自身のアイコンを残す。Grove を終了すると各ツールのアイコンが戻る。ダッシュボードからツールの状態確認・ショートカット編集・アップデート導入を行える。
 
 ## Grove Capture の機能
 
@@ -30,6 +35,24 @@ macOS を便利にするメニューバー常駐ツール群。いまは次の�
 - パスワードマネージャーが「記録しない」印（`org.nspasteboard.ConcealedType` など）を付けた内容は保存しない
 - 自動貼り付けにはアクセシビリティの許可が必要。未許可のときはコピーだけ行う
 
+## Grove Note の機能
+
+フローティングパネル（既定は ⌃⌥N）で開き、前面アプリを切り替えずにメモを書く。
+
+- 位置と大きさ、最後に開いたメモを覚える。ピン留めを外すと他ウィンドウの後ろへ回れる
+- 1 ファイル 1 メモの Markdown（`~/Library/Application Support/Grove Note/Notes/`）として保存する。入力を 300ms まとめて原子的に書き出す
+- 見出し、強調、箇条書き、番号付きリスト、チェックボックス、引用、コード、リンクを記号を残したまま装飾する。チェックボックスはクリックで切り替え、リスト内の改行で次の行頭記号を補う
+- ⌘N で新規作成、⌘P でメモを検索して切り替え、⌘[ / ⌘] で前後のメモへ移動、⌘⌫ で削除（直後の ⌘Z で復元可）、Esc で閉じる
+
+## Grove Switch の機能
+
+⌥Tab を押したまま Tab で、ウィンドウのサムネイルから切り替える。同じアプリの別ウィンドウも個別に並ぶ。
+
+- 最近使った順に並び、先にアイコンと題名を出してからサムネイルを差し込む。最小化や非表示のウィンドウも薄く表示する
+- ⌥Tab / ⌥⇧Tab や矢印キーで選び、⌥ を離すと切り替える。Esc で取り消し、マウスホバーやクリックでも選べる
+- 開いている間、W でウィンドウを閉じ、M で最小化し、Q でアプリを終了する
+- 設定でトリガーキー、現在のスペースのみか全スペースか、除外するアプリを変えられる
+
 ## ショートカット
 
 | 操作 | 既定のキー | アプリ |
@@ -40,53 +63,77 @@ macOS を便利にするメニューバー常駐ツール群。いまは次の�
 | テキストを読み取る | ⌃⌥T | Grove Capture |
 | 録画の開始・停止 | ⌃⌥R | Grove Capture |
 | クリップボード履歴 | ⌃⌥V | Grove Clip |
+| メモを開く・閉じる | ⌃⌥N | Grove Note |
+| ウィンドウを切り替える | ⌥Tab | Grove Switch |
 
 0.1.0 の既定は ⌥⇧2〜6 と ⌥⇧V だった。キーを変えていなければ、更新後は上の既定に切り替わる。
 
-キーは各アプリの設定で変えられる。欄を押して新しいキーを押すと記録し、Esc で取り消し、Delete で無効にする。⌃ か ⌥ を含む組み合わせだけを受け付ける（⌘ だけの組み合わせは各アプリの操作とぶつかるため）。同じアプリの中で重なるキーは受け付けない。
+キーは各アプリの設定または Grove のダッシュボードで変えられる。欄を押して新しいキーを押すと記録し、Esc で取り消し、Delete で無効にする。⌃ か ⌥、または ⌘⇧ を含む組み合わせだけを受け付ける（⌘ だけの組み合わせは ⌘C や ⌘Q を奪うため）。⌘⇧ の組み合わせは、⌘⇧Z（やり直す）のような各アプリの操作より優先されるので、割り当てるキーに注意する。macOS のスクリーンショット（⌘⇧3〜5）と同じキーは、システム設定でそちらをオフにすると使える。Grove のアプリ同士でグローバルショートカットが重なる場合は、別のアプリのものでも受け付けない。キーの割り当ては全アプリ共通の設定 `dev.local.grove.shared` に保存する。
 
-macOS には、別のアプリが同じキーを持っているかを調べる手段がない。Grove Capture と Grove Clip の間や、Raycast などほかのアプリとキーが重なると、押したときにどちらが動くかは決まらない。
+macOS には、Grove 以外のアプリが同じキーを持っているかを調べる手段がない。Raycast などとキーが重なると、押したときにどちらが動くかは決まらない。
 
 エディタ内の単キー: V 選択、A 矢印、L 直線、R 矩形、O 楕円、T テキスト、H マーカー、B モザイク、N 番号、C トリミング、Delete 削除、矢印キー 移動（Shift で 10pt）。
 
 ## インストール
+
+[GitHub Releases](https://github.com/Bayathy/grove/releases) から `Grove-<バージョン>.pkg` をダウンロードして開く。手元でビルドして入れることもできる。
 
 ```bash
 ./scripts/build-installer.sh
 open build/Grove-0.2.0.pkg
 ```
 
-インストール画面の「カスタマイズ」で入れるアプリを選べる（既定では両方）。インストーラは次のことを行う。
+インストール画面の「カスタマイズ」で入れるアプリを選べる。既定ではすでに `/Applications` に入っているアプリだけを選び、Grove のアプリが一つも入っていない新規インストール時はすべてを選ぶ。インストーラは次のことを行う。
 
-- BetterSS と、入れるアプリが動いていれば終了する。保存待ちのデータを書き出させるため通常の終了を頼み、5 秒で終わらなければ止める
-- 両方を入れるときだけ `/Applications/BetterSS.app` を削除する。片方だけなら残りの機能のために BetterSS を残す
+- BetterSS（Grove Capture または Grove Clip を入れるとき）と、入れるアプリが動いていれば終了する。保存待ちのデータを書き出させるため通常の終了を頼み、5 秒で終わらなければ止める
+- Grove Capture と Grove Clip の両方を入れるときだけ `/Applications/BetterSS.app` を削除する。片方だけなら残りの機能のために BetterSS を残す
 - 選んだアプリを `/Applications` に入れて起動する
 
-署名はアドホックなので、Gatekeeper に止められたら Finder で .pkg を右クリックして「開く」を選ぶ。
+公証のない自己署名のため、別の Mac で初回に Gatekeeper へ止められたらシステム設定 › プライバシーとセキュリティ の「このまま開く」から許可する。
 
 ## ビルド
 
-Xcode 16 以降（Swift 6）と macOS 15 以降が必要。
+Xcode 26 以降（Swift 6）と macOS 15 以降が必要。
 
 ```bash
-./scripts/build-app.sh            # 両方
+./scripts/build-app.sh all        # すべて（引数省略時も同じ）
+./scripts/build-app.sh hub        # Grove だけ
 ./scripts/build-app.sh capture    # Grove Capture だけ
 ./scripts/build-app.sh clip       # Grove Clip だけ
-open "build/Grove Capture.app"
+./scripts/build-app.sh note       # Grove Note だけ
+./scripts/build-app.sh switch     # Grove Switch だけ
+open "build/Grove.app"
 ```
 
-`swift test` で描画・レイアウト・ファイル名生成と、旧データ移行のユニットテストを実行する。
+`swift test` で各コアロジック・共有設定・移行・リリース解析のユニットテストを実行する。
 
 ## 許可
 
-- Grove Capture: 画面収録。初回のキャプチャ時にダイアログが出る。システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音 でオンにし、アプリを再起動する
-- Grove Clip: アクセシビリティ（自動貼り付け用）。Grove Clip の設定から許可する
+- Grove Capture: 画面収録。初回のキャプチャ時にダイアログが出る。システム設定 › プライバシーとセキュリティ › 画面収録とシステムオーディオ録音 でオンにし、アプリを再起動する。録画にマイク音声を含める場合はマイクの許可も要る
+- Grove Clip: アクセシビリティ（自動貼り付け用）。Grove Clip の設定または Grove のダッシュボードから許可する
+- Grove Switch: アクセシビリティ（⌥Tab の監視とウィンドウ操作）と画面収録（サムネイル取得）。未許可のときはパネルからシステム設定を開ける
 
-既定ではアドホック署名でビルドするため、再ビルドすると署名が変わり、許可を付け直す必要がある。開発用の証明書があれば、署名 ID を指定すると許可が保たれる。
+初回だけ `./scripts/create-signing-cert.sh` を実行して自己署名証明書「Grove Self-Signed」をログインキーチェーンに作っておくと、以降のビルドで自動的にこの証明書が使われ、再ビルドや更新のあとも許可が保たれる。証明書がない場合はアドホック署名に落ち、再ビルドのたびに許可を付け直す必要がある。別の証明書を使いたいときは `GROVE_SIGN_IDENTITY` で指定する。
 
 ```bash
-GROVE_SIGN_IDENTITY="Apple Development: Your Name (XXXXXXXXXX)" ./scripts/build-app.sh
+./scripts/create-signing-cert.sh
 ```
+
+スクリプトは `~/.grove-signing/` に CI 用の `.p12` とパスワードも書き出し、GitHub Actions の Secrets（`GROVE_SIGNING_P12`、`GROVE_SIGNING_P12_PASSWORD`）を登録する `gh secret set` コマンドを表示する。登録すると CI も同じ証明書で署名する。
+
+## リリース
+
+`VERSION` を書き換えてコミットし、対応する `v` タグを push する。
+
+```bash
+echo X.Y.Z > VERSION
+git add VERSION
+git commit -m "vX.Y.Z"
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
+`v*` タグを push すると GitHub Actions がテストとインストーラのビルドを行い、`Grove-<バージョン>.pkg` と `.sha256` を GitHub Releases に公開する。タグと `VERSION` が一致しない場合は失敗する。タグに `-` を含む場合はプレリリース扱いになる。
 
 ## BetterSS からの移行
 
@@ -113,10 +160,16 @@ GROVE_SIGN_IDENTITY="Apple Development: Your Name (XXXXXXXXXX)" ./scripts/build-
 
 | ターゲット | 中身 |
 | --- | --- |
-| `GroveKit` | 各アプリが共有する部品。ホットキーとその設定、画像の書き出し、通知バナー、ログイン時に起動、旧データの移行 |
+| `GroveKit` | 各アプリが共有する部品。アプリ定義、ホットキーと共有設定、画像の書き出し、通知バナー、ログイン時に起動、旧データの移行 |
+| `GroveHubCore` | バージョン比較・GitHub Releases 解析・SHA-256 検証ロジック |
+| `Grove` | Grove（メニューバー集約とダッシュボード）本体 |
 | `GroveCaptureCore` | UI に依存しない描画・幾何・命名ロジック |
 | `GroveCapture` | Grove Capture 本体 |
 | `GroveClip` | Grove Clip 本体 |
+| `GroveNoteCore` | UI に依存しないメモ保存・Markdown 装飾・編集ロジック |
+| `GroveNote` | Grove Note 本体 |
+| `GroveSwitchCore` | UI に依存しないウィンドウ並び替え・除外・状態遷移ロジック |
+| `GroveSwitch` | Grove Switch 本体 |
 
 アイコンは `design/icon/render.swift` が元データ。
 

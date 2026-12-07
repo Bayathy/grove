@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # build-app.sh が CFBundleVersion に git rev-list --count HEAD を使うため全履歴を取得する
+          fetch-depth: 0
+
+      # 手元の開発環境（Xcode 26 以降）に近いランナーでビルドする。Xcode 16 の SDK では CoreImage などの Sendable 対応が足りずに通らない
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build installer
+        run: ./scripts/build-installer.sh

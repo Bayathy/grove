@@ -17,9 +17,11 @@ public struct HotKey: Codable, Hashable, Sendable {
 
     public var modifiers: NSEvent.ModifierFlags { NSEvent.ModifierFlags(rawValue: modifierFlags) }
 
-    /// グローバルショートカットとして使えるか。⌃ か ⌥ が要る。
-    /// ⌘ だけの組み合わせは ⌘C や ⌘Q など各アプリの操作を奪い、⇧ だけや修飾なしは文字入力とぶつかる。
-    public var isValid: Bool { !modifiers.intersection([.control, .option]).isEmpty }
+    /// グローバルショートカットとして使えるか。⌃ か ⌥、または ⌘⇧ の両方を含む必要がある。
+    /// ⌘⇧ + キーは文字入力にならず、⌘ だけは ⌘C や ⌘Q など各アプリの操作を奪い、⇧ だけや修飾なしは文字入力とぶつかる。
+    public var isValid: Bool {
+        !modifiers.intersection([.control, .option]).isEmpty || modifiers.isSuperset(of: [.command, .shift])
+    }
 
     private typealias ModifierEntry = (flag: NSEvent.ModifierFlags, symbol: String, carbon: Int, swiftUI: SwiftUI.EventModifiers)
 
@@ -141,4 +143,20 @@ public struct HotKeyAction: Identifiable, Hashable, Sendable {
         self.title = title
         self.defaultKey = defaultKey
     }
+}
+
+/// 各ツールの操作定義。他アプリとの衝突検出やダッシュボードからの呼び出しのため GroveKit に集約する。
+/// 既定は ⌃⌥ + 頭文字で、設定画面から変えられる。
+public extension HotKeyAction {
+    static let captureArea = Self(id: "captureArea", title: "範囲をキャプチャ", defaultKey: HotKey(keyCode: kVK_ANSI_A, modifiers: [.control, .option]))
+    static let captureWindow = Self(id: "captureWindow", title: "ウィンドウをキャプチャ", defaultKey: HotKey(keyCode: kVK_ANSI_W, modifiers: [.control, .option]))
+    static let captureFullscreen = Self(id: "captureFullscreen", title: "全画面をキャプチャ", defaultKey: HotKey(keyCode: kVK_ANSI_F, modifiers: [.control, .option]))
+    static let captureText = Self(id: "captureText", title: "テキストを読み取る", defaultKey: HotKey(keyCode: kVK_ANSI_T, modifiers: [.control, .option]))
+    static let recordArea = Self(id: "recordArea", title: "録画の開始・停止", defaultKey: HotKey(keyCode: kVK_ANSI_R, modifiers: [.control, .option]))
+
+    static let clipboard = Self(id: "clipboard", title: "クリップボード履歴", defaultKey: HotKey(keyCode: kVK_ANSI_V, modifiers: [.control, .option]))
+
+    static let noteToggle = Self(id: "noteToggle", title: "メモを開く・閉じる", defaultKey: HotKey(keyCode: kVK_ANSI_N, modifiers: [.control, .option]))
+
+    static let switchWindows = Self(id: "switchWindows", title: "ウィンドウを切り替える", defaultKey: HotKey(keyCode: kVK_Tab, modifiers: [.option]))
 }

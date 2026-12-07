@@ -1,5 +1,0 @@
-#!/bin/sh
-# 入れ替える前に、動いている Grove Capture を終了する。
-. "$(dirname "$0")/quit-helper.sh"
-quit_app dev.local.grovecapture GroveCapture
-exit 0
